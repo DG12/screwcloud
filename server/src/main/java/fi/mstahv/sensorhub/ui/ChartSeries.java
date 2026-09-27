@@ -24,8 +24,8 @@ enum ChartSeries {
 
     HUMIDITY("Humidity", "humidity", " %", "#4aa3df", SensorMeasurement::humidity, HistoryPoint::humidity) {
         @Override
-        String value(SensorMeasurement sensor) {
-            return Readings.format(sensor.humidity(), "%.1f %% RH");
+        String format(Double value) {
+            return Readings.format(value, "%.1f %% RH");
         }
     },
 
@@ -35,8 +35,8 @@ enum ChartSeries {
     */
     PRESSURE("Pressure", "pressure", " hPa", "#6c8ebf", SensorMeasurement::pressure, HistoryPoint::pressure) {
         @Override
-        String value(SensorMeasurement sensor) {
-            return Readings.format(sensor.pressure(), "%.2f hPa");
+        String format(Double value) {
+            return Readings.format(value, "%.2f hPa");
         }
     },
 
@@ -46,15 +46,15 @@ enum ChartSeries {
     */
     CO2("CO₂", "CO2", " ppm", "#e0862b", SensorMeasurement::co2, HistoryPoint::co2) {
         @Override
-        String value(SensorMeasurement sensor) {
-            return Readings.format(sensor.co2(), "%.0f ppm");
+        String format(Double value) {
+            return Readings.format(value, "%.0f ppm");
         }
     },
 
     PM25("PM2.5", "PM2.5", " µg/m³", "#9b6bd6", SensorMeasurement::pm25, HistoryPoint::pm25) {
         @Override
-        String value(SensorMeasurement sensor) {
-            return Readings.format(sensor.pm25(), "%.1f µg/m³");
+        String format(Double value) {
+            return Readings.format(value, "%.1f µg/m³");
         }
     },
 
@@ -66,15 +66,15 @@ enum ChartSeries {
     */
     VOC("VOC index", "the VOC index", "", "#8f9a27", SensorMeasurement::voc, HistoryPoint::voc) {
         @Override
-        String value(SensorMeasurement sensor) {
-            return Readings.format(sensor.voc(), "%.0f");
+        String format(Double value) {
+            return Readings.format(value, "%.0f");
         }
     },
 
     NOX("NOx index", "the NOx index", "", "#b5533c", SensorMeasurement::nox, HistoryPoint::nox) {
         @Override
-        String value(SensorMeasurement sensor) {
-            return Readings.format(sensor.nox(), "%.0f");
+        String format(Double value) {
+            return Readings.format(value, "%.0f");
         }
     },
 
@@ -85,8 +85,8 @@ enum ChartSeries {
     */
     LUMINOSITY("Light", "the light", " lx", "#f2b134", SensorMeasurement::luminosity, HistoryPoint::luminosity) {
         @Override
-        String value(SensorMeasurement sensor) {
-            return Readings.format(sensor.luminosity(), "%.0f lx");
+        String format(Double value) {
+            return Readings.format(value, "%.0f lx");
         }
     },
 
@@ -102,8 +102,13 @@ enum ChartSeries {
     BATTERY("Battery", "battery", " V", "#3cb371", SensorMeasurement::batteryVoltage,
             HistoryPoint::batteryVoltage) {
         @Override
+        String format(Double value) {
+            return Readings.format(value, "%.2f V");
+        }
+
+        @Override
         String value(SensorMeasurement sensor) {
-            String volts = Readings.format(sensor.batteryVoltage(), "%.2f V");
+            String volts = format(sensor.batteryVoltage());
             return sensor.battery()
                     .map(level -> level.low()
                             ? volts + " · low, replace it soon"
@@ -129,8 +134,16 @@ enum ChartSeries {
         this.past = past;
     }
 
-    /** The latest reading with its unit, for the value column. */
-    abstract String value(SensorMeasurement sensor);
+    /** One value of this kind with its unit, or a dash for null. */
+    abstract String format(Double value);
+
+    /**
+     * The latest reading with its unit, for the value column. The battery adds a
+     * word to its number, which is why this is not simply final.
+     */
+    String value(SensorMeasurement sensor) {
+        return format(of(sensor));
+    }
 
     /** The row's name, for the first column. */
     String label() {

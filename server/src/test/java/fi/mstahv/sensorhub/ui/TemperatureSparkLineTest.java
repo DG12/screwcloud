@@ -102,6 +102,47 @@ class TemperatureSparkLineTest {
         assertTrue(svg.contains(expected.end()), svg);
     }
 
+    /*
+       The readout picks the reading nearest to where the pointer is, measured
+       along the axis the curve was drawn on — the first and last point — so
+       halfway along a two-hour span is the reading at the hour mark, not the
+       middle point of the list.
+    */
+    @Test
+    void thePointedReadingIsTheNearestInTime() {
+        Instant start = at(10, 0);
+        List<HistoryPoint> points = List.of(
+                point(start, 1.0),
+                point(start.plusSeconds(600), 2.0),          // 10:10
+                point(start.plusSeconds(7200), 3.0));        // 12:00
+
+        assertEquals(1.0, TemperatureSparkLine.nearest(points, 0.0).orElseThrow().temperature());
+        assertEquals(2.0, TemperatureSparkLine.nearest(points, 0.1).orElseThrow().temperature(),
+                "a tenth of two hours is twelve minutes past ten, nearest 10:10");
+        assertEquals(3.0, TemperatureSparkLine.nearest(points, 0.9).orElseThrow().temperature());
+        assertEquals(3.0, TemperatureSparkLine.nearest(points, 1.5).orElseThrow().temperature(),
+                "past the end is the end");
+        assertTrue(TemperatureSparkLine.nearest(List.of(point(start, 1.0)), 0.5).isEmpty(),
+                "one point is not a curve, so nothing is pointed at");
+    }
+
+    @Test
+    void theReadoutNamesEveryValueThePointHolds() {
+        Instant when = at(9, 5);
+        HistoryPoint full = new HistoryPoint(when, 10.5, 73.9, 801.0, 0.5, 2.98, 994.4, 104.0, 1.0, 120.0);
+        HistoryPoint bare = new HistoryPoint(when, -3.0, null);
+
+        assertEquals("09:05 · 10.5 °C · Humidity 73.9 % RH · Pressure 994.40 hPa · CO₂ 801 ppm"
+                        + " · PM2.5 0.5 µg/m³ · VOC index 104 · NOx index 1 · Light 120 lx"
+                        + " · Battery 2.98 V",
+                TemperatureSparkLine.describe(full, when, HELSINKI));
+        assertEquals("09:05 · -3.0 °C", TemperatureSparkLine.describe(bare, when, HELSINKI),
+                "a sensor with nothing but a temperature says nothing more");
+        assertEquals("Aug 10 09:05 · -3.0 °C",
+                TemperatureSparkLine.describe(bare, when.plusSeconds(86400 * 2), HELSINKI),
+                "with the date when it is not today's");
+    }
+
     @Test
     void axisEndsAreLabelledWithClockTimeWithinOneDay() {
         AxisLabels labels = TemperatureSparkLine.axisLabels(at(9, 5), at(18, 20), HELSINKI);

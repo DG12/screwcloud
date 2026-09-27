@@ -7,6 +7,9 @@ import java.time.format.DateTimeFormatter;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
+
+import com.vaadin.flow.component.notification.Notification;
 
 import org.vaadin.svgvis.SvgSparkLine;
 
@@ -35,6 +38,13 @@ import fi.mstahv.sensorhub.store.HistoryPoint;
  * <p>A gap in the readings — the device was off, or out of reach — is drawn as
  * a gap, bridged by a faint dash, rather than as a confident curve across
  * hours nobody measured.
+ *
+ * <p>Pointing at the curve reads it: the component's crosshair reports where
+ * along the axis the pointer is, and the nearest reading — its time and every
+ * value it holds — is shown in a notification at the foot of the page. One at a
+ * time, replaced as the pointer moves, gone a few seconds after it stops. The
+ * crosshair reports a tap and a click at once and a hover after a short pause,
+ * so on a phone this is a tap and on a desk it is a hover.
  */
 class TemperatureSparkLine extends SvgSparkLine {
 
@@ -46,11 +56,18 @@ class TemperatureSparkLine extends SvgSparkLine {
     private static final DateTimeFormatter CLOCK_WITH_DATE =
             DateTimeFormatter.ofPattern("MMM d HH:mm", Locale.ROOT);
 
+    /** The points on the curve, kept for the readout; the component keeps none. */
+    private List<HistoryPoint> shown = List.of();
+
+    /** The readout on screen, if any, so a new one can take its place rather than stack. */
+    private Notification readout;
+
     TemperatureSparkLine() {
         super(WIDTH, HEIGHT);
         setWidthFull();
         setUnit(" °C");
         setShowGaps(true);
+        setCrosshairListener(this::pointedAt);
     }
 
     void setHistory(List<HistoryPoint> history) {
@@ -77,6 +94,7 @@ class TemperatureSparkLine extends SvgSparkLine {
         }
 
         setVisible(true);
+        shown = measured;
         setData(measured.stream().map(HistoryPoint::at).toArray(Instant[]::new),
                 measured.stream().mapToDouble(HistoryPoint::temperature).toArray());
         /*
@@ -123,6 +141,57 @@ class TemperatureSparkLine extends SvgSparkLine {
             return;
         }
         addSeriesWithOwnScale(points, extra.color(), extra.unit());
+    }
+
+    /** Where the pointer is, as a fraction of the axis; the nearest reading is shown. */
+    private void pointedAt(Double fraction) {
+        nearest(shown, fraction).ifPresent(point -> {
+            if (readout != null) {
+                readout.close();
+            }
+            readout = Notification.show(describe(point, Instant.now(), ClientTimeZone.get()),
+                    4000, Notification.Position.BOTTOM_CENTER);
+        });
+    }
+
+    /**
+     * The point closest in time to a fraction of the way along the axis, whose
+     * ends are the first and last point — which is how the curve was drawn.
+     */
+    static Optional<HistoryPoint> nearest(List<HistoryPoint> points, double fraction) {
+        if (points.size() < 2) {
+            return Optional.empty();
+        }
+        long start = points.getFirst().at().toEpochMilli();
+        long end = points.getLast().at().toEpochMilli();
+        long pointed = start + Math.round(Math.max(0, Math.min(1, fraction)) * (end - start));
+        HistoryPoint best = points.getFirst();
+        for (HistoryPoint point : points) {
+            if (Math.abs(point.at().toEpochMilli() - pointed)
+                    < Math.abs(best.at().toEpochMilli() - pointed)) {
+                best = point;
+            }
+        }
+        return Optional.of(best);
+    }
+
+    /**
+     * One reading in a line: when, the temperature, and whatever else the
+     * sensor measured then, each named — "Humidity 73.9 % RH". The date only
+     * when it is not today's, as on the axis.
+     */
+    static String describe(HistoryPoint point, Instant now, ZoneId zone) {
+        DateTimeFormatter clock = localDate(point.at(), zone).equals(localDate(now, zone))
+                ? CLOCK : CLOCK_WITH_DATE;
+        StringBuilder text = new StringBuilder(clock.format(point.at().atZone(zone)))
+                .append(" · ").append(Readings.format(point.temperature(), "%.1f °C"));
+        for (ChartSeries series : ChartSeries.values()) {
+            Double value = series.of(point);
+            if (value != null) {
+                text.append(" · ").append(series.label()).append(' ').append(series.format(value));
+            }
+        }
+        return text.toString();
     }
 
     /** The two texts drawn under the ends of the axis. */
