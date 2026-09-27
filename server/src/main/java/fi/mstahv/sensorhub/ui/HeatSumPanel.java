@@ -109,13 +109,21 @@ class HeatSumPanel extends Column {
                         ? "Target reached"
                         : "Target reached · %s °Cd over".formatted(format(over)));
                 addThemeVariants(BadgeVariant.SUCCESS);
+                // Room on both sides: off the sum above, off the bar below.
+                getStyle().setMarginTop("var(--vaadin-gap-xs)");
                 getStyle().setMarginBottom("var(--vaadin-gap-xs)");
             }
         }
 
+        /**
+         * The counter's name and sum. A block, so that whatever follows — the
+         * badge when the target is behind, the bar otherwise — starts a line of
+         * its own instead of running on from the sum as if it were part of it.
+         */
         private static class Label extends Span {
             Label(String text) {
                 super(text);
+                getStyle().setDisplay(com.vaadin.flow.dom.Style.Display.BLOCK);
             }
         }
 
