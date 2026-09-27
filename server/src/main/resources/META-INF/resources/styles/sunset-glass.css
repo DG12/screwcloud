@@ -115,36 +115,42 @@ vaadin-card[data-motif]::part(media) {
 }
 
 /*
-   The sparkline strokes itself black. That is fine on paper and invisible on this
-   background, which is a bug rather than a preference: in dark mode the last 24
-   hours simply were not there. currentColor inherits the card's own text colour,
-   so it follows the scheme without naming either.
-*/
-vaadin-card > svg path {
-  stroke-width: 1.25;
-}
+   The sparkline. It draws itself in currentColor and marks its parts with class
+   names, so the theme addresses each by name rather than by guessing which
+   <path> is the temperature: for a while this was "the last path", which held
+   only until the curve learned to draw a gap as two paths.
 
-/*
-   Only the last path is the temperature. The card can lay other readings over
-   the curve, each a path in its own colour drawn before the temperature so the
-   temperature stays on top — and a rule on every path painted them all indigo,
-   which made the overlay a second indigo line nobody could tell from the first.
-   The overlays keep the stroke the component gave them; this one takes the
-   theme's.
+   The temperature takes the theme's indigo. The overlays — humidity, the air,
+   the battery, each drawn before the temperature so it stays on top — keep the
+   colour the card gave them, which is also the colour of their row in the
+   table and of their scale labels at the right edge; a rule that reached them
+   here would break that legend.
 */
-vaadin-card > svg path:last-of-type {
+vaadin-card svg .sparkline-line {
   stroke: var(--spark-line);
 }
 
+vaadin-card svg .sparkline-line,
+vaadin-card svg .sparkline-series {
+  stroke-width: 1.25;
+}
+
 /* The min and max guides are furniture, not data — present but quieter. */
-vaadin-card > svg line {
-  stroke: currentColor;
+vaadin-card svg .sparkline-grid {
   opacity: 0.25;
 }
 
-vaadin-card > svg text {
-  fill: currentColor;
+/*
+   Labels are quieter than the curve. The overlays' own scale labels are excused
+   from the colour, not from the quiet: they carry their series' colour, which
+   is how a reader knows which edge belongs to which line.
+*/
+vaadin-card svg .sparkline-label {
   opacity: 0.65;
+}
+
+vaadin-card svg .sparkline-label:not(.sparkline-series-label) {
+  fill: currentColor;
 }
 
 /*

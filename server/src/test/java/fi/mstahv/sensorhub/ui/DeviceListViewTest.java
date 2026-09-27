@@ -135,16 +135,21 @@ class DeviceListViewTest {
     }
 
     /*
-       The identifier is four characters in the protocol, and the same constraint
-       that says so on every table says it here. The reader finds that out at the
-       field rather than from a toast after pressing Add — which is also why Add is
-       not offered at all while the field cannot be used.
+       The identifier is letters and digits in the protocol, and the same
+       constraint that says so on every table says it here. The reader finds that
+       out at the field rather than from a toast after pressing Add — which is
+       also why Add is not offered at all while the field cannot be used.
+
+       A hyphen rather than a fifth character: the field's own maximum stops a
+       fifth character in the browser, and the tester now refuses to type past it
+       for the same reason — so an over-long value cannot reach validation at
+       all. What can is a value of the right length and the wrong shape.
     */
     @Test
     void anImpossibleIdentifierIsRefusedAtTheField(@Autowired BrowserlessUIContext ui) {
         openFrontPage(ui);
 
-        ui.findTextField().withPlaceholder("Device ID").setValue("TOOLONG");
+        ui.findTextField().withPlaceholder("Device ID").setValue("A-B");
 
         var field = ui.findTextField().withPlaceholder("Device ID").component();
         assertTrue(field.isInvalid(), "The field should say the identifier cannot exist");

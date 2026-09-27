@@ -24,14 +24,17 @@ import fi.mstahv.sensorhub.store.HistoryPoint;
  * as one with a full day of history.
  *
  * <p>Other readings can be laid over the temperature — humidity, the air, the
- * battery — each as a line in its own colour. They are drawn to the
- * temperature's scale, not their own: the component gives every series one
- * y axis, and 800 ppm on a 10 °C axis would be a straight line along the top
- * with the temperature flattened underneath. So each extra series is stretched
- * to run between the temperature's low and high, which keeps its <i>shape</i> —
- * the rise when the door opened, the fall overnight — and gives up its numbers,
- * which are on the card's own line below in any case. What the overlay is for
- * is seeing two things move together, and that is what survives.
+ * battery — each as a line in its own colour and on a scale of its own. The
+ * temperature's low and high stay at the left edge with their unit; the first
+ * overlay's low and high go to the right edge, in its colour and with its unit,
+ * so 800 ppm and 10 °C share a plot without either flattening the other. The
+ * component labels only the first own-scale series, so a second overlay is a
+ * shape without numbers — which is still what an overlay is for, seeing two
+ * things move together; its numbers are on the card's table in any case.
+ *
+ * <p>A gap in the readings — the device was off, or out of reach — is drawn as
+ * a gap, bridged by a faint dash, rather than as a confident curve across
+ * hours nobody measured.
  */
 class TemperatureSparkLine extends SvgSparkLine {
 
@@ -46,6 +49,8 @@ class TemperatureSparkLine extends SvgSparkLine {
     TemperatureSparkLine() {
         super(WIDTH, HEIGHT);
         setWidthFull();
+        setUnit(" °C");
+        setShowGaps(true);
     }
 
     void setHistory(List<HistoryPoint> history) {
@@ -80,11 +85,9 @@ class TemperatureSparkLine extends SvgSparkLine {
            the x axis is fixed by the first and last temperature, and a series
            drawn against its own first and last would slide along it.
         */
-        double low = measured.stream().mapToDouble(HistoryPoint::temperature).min().orElse(0);
-        double high = measured.stream().mapToDouble(HistoryPoint::temperature).max().orElse(0);
         setXRange(measured.getFirst().at(), measured.getLast().at());
         for (ChartSeries extra : extras) {
-            overlay(history, extra, low, high);
+            overlay(history, extra);
         }
         clearXRange();
 
@@ -108,27 +111,18 @@ class TemperatureSparkLine extends SvgSparkLine {
     }
 
     /**
-     * One extra series, stretched onto the temperature's range. Two points at
-     * least, for the same reason as the temperature itself: one is a dot, not a
-     * line. A flat series — the same value throughout — sits at the middle of
-     * the range rather than dividing by zero.
+     * One extra series on a scale of its own. Two points at least, for the same
+     * reason as the temperature itself: one is a dot, not a line.
      */
-    private void overlay(List<HistoryPoint> history, ChartSeries extra, double low, double high) {
-        List<HistoryPoint> present = history.stream()
+    private void overlay(List<HistoryPoint> history, ChartSeries extra) {
+        List<DataPoint> points = history.stream()
                 .filter(point -> extra.of(point) != null)
+                .map(point -> DataPoint.of(point.at(), extra.of(point)))
                 .toList();
-        if (present.size() < 2) {
+        if (points.size() < 2) {
             return;
         }
-        double min = present.stream().mapToDouble(extra::of).min().orElseThrow();
-        double max = present.stream().mapToDouble(extra::of).max().orElseThrow();
-        double span = high - low;
-        List<DataPoint> points = present.stream()
-                .map(point -> DataPoint.of(point.at(), max - min < 1e-9
-                        ? low + span / 2
-                        : low + (extra.of(point) - min) / (max - min) * span))
-                .toList();
-        addSeries(points, extra.color());
+        addSeriesWithOwnScale(points, extra.color(), extra.unit());
     }
 
     /** The two texts drawn under the ends of the axis. */

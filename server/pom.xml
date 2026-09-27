@@ -17,7 +17,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.0</version>
+        <version>4.1.1</version>
         <relativePath/>
     </parent>
 
@@ -38,8 +38,7 @@
 
     <properties>
         <java.version>21</java.version>
-        <!-- Vaadin 25.2.5 pulls in Spring Boot 4.1.0, so the versions move as a pair. -->
-        <vaadin.version>25.3.0-rc1</vaadin.version>
+        <vaadin.version>25.3.0</vaadin.version>
     </properties>
 
     <dependencyManagement>
@@ -156,24 +155,33 @@
             <version>3.8.2-SNAPSHOT</version>
         </dependency>
 
+        <!--
+            The sparkline on every sensor card. A snapshot for the moment: 1.2.0 is
+            where a series can be drawn against a scale of its own with its unit,
+            where the curve follows currentColor and marks its parts with stable
+            class names for the theme, and where a gap in the data is drawn as a
+            gap. Until it is released, build it from
+            https://github.com/viritin/svg-visualizations first.
+        -->
         <dependency>
             <groupId>in.virit</groupId>
             <artifactId>svg-visualizations</artifactId>
-            <version>1.1.0</version>
+            <version>1.2.0-SNAPSHOT</version>
         </dependency>
 
         <!-- Temperature gauge for the sensor cards' media slot. -->
         <!--
-            A snapshot, deliberately: the theme-following defaults this application
-            leans on live on main in ./gauge-addon. Until they are released, build
-            them locally first:
+            A snapshot, deliberately: 1.3.0 is where the dial reserves its own
+            height, takes a unit and a decimal count, and implements HasStyle. Until
+            it is released, build it from https://github.com/viritin/Gauge first —
+            the ./gauge-addon checkout here has to be pulled up to that main:
 
-                mvn -f ../gauge-addon/pom.xml install -DskipTests
+                git -C ../gauge-addon pull && mvn -f ../gauge-addon/pom.xml install -DskipTests
         -->
         <dependency>
             <groupId>in.virit</groupId>
             <artifactId>gauge</artifactId>
-            <version>1.2.0-SNAPSHOT</version>
+            <version>1.3.0-SNAPSHOT</version>
         </dependency>
 
         <!--

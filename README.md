@@ -73,9 +73,9 @@ everything Ruuvi's own app lists for it — and a RuuviTag's battery, drawn as a
 with the bar as long as the charge and red under twenty per cent, beside the
 voltage and a rough guess at what is left (see
 [The battery guess](#the-battery-guess)). Each row ends in a small chart icon
-that lays that reading over the temperature curve in its own colour — stretched
-to the temperature's scale, so the shape shows and the numbers stay in the
-table. Every reading is behind a
+that lays that reading over the temperature curve in its own colour and on a
+scale of its own: the temperature's low and high stay at the left edge, the
+overlay's go to the right in its colour, each with its unit. Every reading is behind a
 collapsed section further down. The settings open from the cog: a name,
 temperature bands that colour the gauge, which of that sensor's alerts this browser
 wants as push notifications, and the degree-day counters — the one above reads
