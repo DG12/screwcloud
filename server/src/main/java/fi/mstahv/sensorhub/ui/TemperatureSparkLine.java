@@ -25,12 +25,12 @@ import fi.mstahv.sensorhub.store.HistoryPoint;
  *
  * <p>Other readings can be laid over the temperature — humidity, the air, the
  * battery — each as a line in its own colour and on a scale of its own. The
- * temperature's low and high stay at the left edge with their unit; the first
- * overlay's low and high go to the right edge, in its colour and with its unit,
- * so 800 ppm and 10 °C share a plot without either flattening the other. The
- * component labels only the first own-scale series, so a second overlay is a
- * shape without numbers — which is still what an overlay is for, seeing two
- * things move together; its numbers are on the card's table in any case.
+ * temperature's low and high stay at the left edge with their unit; every
+ * overlay's low and high go to the right edge, side by side in their own
+ * colours and with their units, so 800 ppm and 10 °C share a plot without
+ * either flattening the other, and a third quantity is read off the same two
+ * corners. The right edge has room for two or three; past that the numbers
+ * crowd, and the card's table below is where they are read anyway.
  *
  * <p>A gap in the readings — the device was off, or out of reach — is drawn as
  * a gap, bridged by a faint dash, rather than as a confident curve across
