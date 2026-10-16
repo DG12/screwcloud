@@ -4,12 +4,14 @@ import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.card.Card;
 import com.vaadin.flow.component.card.CardVariant;
+import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import fi.mstahv.sensorhub.alerts.HeatSum;
 import fi.mstahv.sensorhub.protocol.SensorMeasurement;
 import fi.mstahv.sensorhub.store.HistoryPoint;
 import fi.mstahv.sensorhub.store.SensorSettingsStore;
 import fi.mstahv.sensorhub.store.SensorThresholds;
+import org.vaadin.firitin.components.button.VButton;
 import org.vaadin.firitin.components.details.VDetails;
 import org.vaadin.firitin.components.popover.ContentProvider;
 import org.vaadin.firitin.components.popover.PopoverButton;
@@ -94,7 +96,10 @@ class SensorCard extends Card {
         applyName();
 
         settingsButton = new SettingsButton(this::createSettingsForm);
-        setHeaderSuffix(settingsButton);
+        setHeaderSuffix(new HeaderActions(
+                new QuickCounterButton(() -> QuickCounterDialog.open(
+                        displayName(), this::startCounter)),
+                settingsButton));
 
         /*
            The gauge goes in the Card's media slot, which is meant for exactly
@@ -198,15 +203,8 @@ class SensorCard extends Card {
                    meat went up before anyone thought of the counter.
                 */
                 started -> {
-                    /*
-                       The form's time is the reader's local time; the store keeps
-                       instants. The browser's zone is the one to convert in — the
-                       server's would put a Finnish evening a few hours off.
-                    */
-                    context.heatSums().start(deviceId, sensorId, started.comment(),
-                            started.target(),
-                            started.hungSince().atZone(ClientTimeZone.get()).toInstant());
-                    afterCounterChange();
+                    startCounter(started);
+                    settingsButton.close();
                 },
                 changed -> {
                     context.heatSums().update(changed.id(), changed.comment(), changed.target(),
@@ -217,6 +215,18 @@ class SensorCard extends Card {
                     context.heatSums().stop(id);
                     afterCounterChange();
                 });
+    }
+
+    /*
+       From either way of starting one: the settings popover or the quick dialog.
+       The form's time is the reader's local time; the store keeps instants. The
+       browser's zone is the one to convert in — the server's would put a Finnish
+       evening a few hours off.
+    */
+    private void startCounter(HeatSumCounterForm.NewCounter started) {
+        context.heatSums().start(deviceId, sensorId, started.comment(), started.target(),
+                started.hungSince().atZone(ClientTimeZone.get()).toInstant());
+        showHeatSums(lastTemperature);
     }
 
     /*
@@ -271,8 +281,12 @@ class SensorCard extends Card {
 
     /** The title is the name if one was given, otherwise the sensor id. */
     private void applyName() {
+        setTitle(displayName());
+    }
+
+    private String displayName() {
         String name = settings.nameFor(deviceId, sensorId);
-        setTitle(name != null ? name : sensorId);
+        return name != null ? name : sensorId;
     }
 
     void update(SensorMeasurement sensor, List<HistoryPoint> history) {
@@ -330,6 +344,31 @@ class SensorCard extends Card {
     private Component createMeasurementGrid() {
         openMeasurements = new MeasurementGrid(context.measurements(), deviceId, sensorId);
         return openMeasurements;
+    }
+
+    /**
+     * The card's two buttons side by side in the header. The slot takes one
+     * component, and a cog alone was fine until starting a counter needed a way in
+     * that was not through it.
+     */
+    private static class HeaderActions extends Div {
+        HeaderActions(Component... buttons) {
+            super(buttons);
+            getStyle().setDisplay(com.vaadin.flow.dom.Style.Display.FLEX);
+        }
+    }
+
+    /**
+     * Starting a counter without opening the settings: the meat has just gone up
+     * and the reader wants it counting, not a tour of the bands and the alerts.
+     */
+    static class QuickCounterButton extends VButton {
+        QuickCounterButton(Runnable onClick) {
+            super(VaadinIcon.TIMER, e -> onClick.run());
+            addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
+            setAriaLabel("Start a degree-day counter");
+            setTooltipText("Start a degree-day counter");
+        }
     }
 
     /** The cog that opens the settings; the popover builds its content on open. */

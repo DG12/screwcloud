@@ -179,9 +179,7 @@ class HeatSumCounterForm extends Div {
                    refusal is here, in words, and the store's own constraint is
                    the last line behind it.
                 */
-                if (started.hungSince().isAfter(now())) {
-                    hungSince.setErrorMessage("That is still ahead of us");
-                    hungSince.setInvalid(true);
+                if (refusedAsFuture(started, hungSince)) {
                     return;
                 }
                 onStart.accept(started);
@@ -195,14 +193,6 @@ class HeatSumCounterForm extends Div {
             setEntityWithEnabledSave(blank());
         }
 
-        private static NewCounter blank() {
-            return new NewCounter(null, HeatSumCounter.DEFAULT_TARGET, now());
-        }
-
-        /** The reader's clock, to the minute: what the picker shows and compares against. */
-        private static LocalDateTime now() {
-            return LocalDateTime.now(ClientTimeZone.get()).withSecond(0).withNano(0);
-        }
 
         @Override
         protected Component createContent() {
@@ -247,7 +237,7 @@ class HeatSumCounterForm extends Div {
      * future is not a start. Wide enough for a date and a time side by side, and
      * no wider, so the Start button fits beside it on a phone.
      */
-    private static class HungSinceField extends DateTimePicker {
+    static class HungSinceField extends DateTimePicker {
         HungSinceField() {
             setLabel("Hung since");
             setStep(Duration.ofMinutes(15));
@@ -263,7 +253,7 @@ class HeatSumCounterForm extends Div {
      * there is room for all of it. The length limit comes from the record's
      * {@code @Size}, via the binder.
      */
-    private static class CommentField extends TextField {
+    static class CommentField extends TextField {
         CommentField() {
             setPlaceholder("What is hanging");
             getStyle().set("flex", "1 1 11em");
@@ -278,7 +268,7 @@ class HeatSumCounterForm extends Div {
     }
 
     /** The target in degree-days, in both rows. */
-    private static class TargetField extends NumberField {
+    static class TargetField extends NumberField {
         TargetField() {
             setAriaLabel("Target in degree-days");
             setStep(5);
@@ -310,6 +300,30 @@ class HeatSumCounterForm extends Div {
         Caption(String text) {
             super(text);
         }
+    }
+
+    /** A counter as it starts unless the reader says otherwise: no comment, the usual target, now. */
+    static NewCounter blank() {
+        return new NewCounter(null, HeatSumCounter.DEFAULT_TARGET, now());
+    }
+
+    /** The reader's clock, to the minute: what the picker shows and compares against. */
+    private static LocalDateTime now() {
+        return LocalDateTime.now(ClientTimeZone.get()).withSecond(0).withNano(0);
+    }
+
+    /**
+     * Whether the start is still ahead of us, saying so on the field if it is.
+     * Both ways of starting a counter need this; see {@link StartCounter} for why
+     * the picker's own maximum is not enough.
+     */
+    static boolean refusedAsFuture(NewCounter started, DateTimePicker hungSince) {
+        if (started.hungSince().isAfter(now())) {
+            hungSince.setErrorMessage("That is still ahead of us");
+            hungSince.setInvalid(true);
+            return true;
+        }
+        return false;
     }
 
     static String formatDegreeDays(double degreeDays) {

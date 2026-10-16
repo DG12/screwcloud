@@ -469,6 +469,55 @@ class DashboardViewTest {
     }
 
     /*
+       The quick way in: from the card, into a dialog with nothing but the counter,
+       and the counter on the card when it closes — counted from the readings
+       already stored, like one started from the settings.
+    */
+    @Test
+    void aCounterStartsFromTheCardWithoutTheSettings(@Autowired BrowserlessUIContext ui) {
+        Instant threeDaysAgo = Instant.now().minus(Duration.ofDays(3));
+        store("QUIK", threeDaysAgo, 10.0, 10.0);
+        store("QUIK", Instant.now(), 10.0, 10.0);
+        ui.navigate(DashboardView.class, "QUIK");
+
+        openQuickCounter(ui, "DHT");
+        ui.find(com.vaadin.flow.component.textfield.TextField.class).first().setValue("peura");
+        hungSince(ui).setValue(java.time.LocalDateTime.ofInstant(threeDaysAgo,
+                java.time.ZoneId.systemDefault()));
+        ui.findButton().withText("Start").click();
+
+        assertEquals(1, heatSums.countersFor("QUIK", "DHT").size());
+        assertTrue(ui.findSpan().withTextContaining("peura · 30.0 / 40.0 °Cd").exists(),
+                "on the card, counted from the readings already stored");
+        assertFalse(ui.find(com.vaadin.flow.component.dialog.Dialog.class).exists(),
+                "and the dialog gone");
+    }
+
+    @Test
+    void theQuickCounterIsCancelledWithoutStartingAnything(@Autowired BrowserlessUIContext ui) {
+        store("QUIC", Instant.now(), 10.0, 10.0);
+        ui.navigate(DashboardView.class, "QUIC");
+
+        openQuickCounter(ui, "DHT");
+        ui.findButton().withText("Cancel").click();
+
+        assertTrue(heatSums.countersFor("QUIC", "DHT").isEmpty());
+    }
+
+    @Test
+    void theQuickCounterRefusesAStartInTheFuture(@Autowired BrowserlessUIContext ui) {
+        store("QUIF", Instant.now(), 10.0, 10.0);
+        ui.navigate(DashboardView.class, "QUIF");
+
+        openQuickCounter(ui, "DHT");
+        hungSince(ui).setValue(java.time.LocalDateTime.now().plusDays(1));
+        ui.findButton().withText("Start").click();
+
+        assertTrue(hungSince(ui).isInvalid(), "the field says the time is still ahead");
+        assertTrue(heatSums.countersFor("QUIF", "DHT").isEmpty(), "and nothing starts");
+    }
+
+    /*
        A counter started from the settings has to show up on the card, with a
        forecast — that is the whole point of the feature.
     */
@@ -667,6 +716,15 @@ class DashboardViewTest {
     /** The sensor names as the reader sees them, from the cards' title slots. */
     private static List<String> sensorCardTitles(BrowserlessUIContext ui) {
         return ui.find(SensorCard.class).all().stream().map(Slots::titleOf).toList();
+    }
+
+    /** The timer next to the cog, in the same out-of-reach slot. */
+    private static void openQuickCounter(BrowserlessUIContext ui, String sensorId) {
+        SensorCard card = ui.find(SensorCard.class).all().stream()
+                .filter(candidate -> Slots.titleOf(candidate).equals(sensorId))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("No card for sensor " + sensorId));
+        Slots.require(card, SensorCard.QuickCounterButton.class).click();
     }
 
     /*

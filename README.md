@@ -80,7 +80,9 @@ unit. Every reading is behind a
 collapsed section further down. The settings open from the cog: a name,
 temperature bands that colour the gauge, which of that sensor's alerts this browser
 wants as push notifications, and the degree-day counters — the one above reads
-`hirvi · 11.0 / 40.0 °Cd` with the forecast underneath.
+`hirvi · 11.0 / 40.0 °Cd` with the forecast underneath. A counter can also be
+started straight from the timer beside the cog, in a dialog with nothing else
+in it, and stopped from the trash button on the counter itself.
 
 **On an iPhone**, notifications need the site added to the Home Screen first, and
 Apple has hidden that well. There is an illustrated walk-through of the whole
