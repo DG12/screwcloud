@@ -26,6 +26,9 @@ import org.testcontainers.utility.TestcontainersConfiguration;
  * run and cached, so the switch on the front page is live rather than disabled.
  * Real keys in the environment take precedence. See {@link DevVapidKeys}.
  *
+ * <p>A demo device with history and degree-day counters is seeded on first run,
+ * at {@code /device/DEMO}. See {@link DemoData}.
+ *
  * <p><b>The container is reusable, so measurements survive a restart</b> — but
  * only if reuse is enabled on the machine, which is a per-user setting
  * Testcontainers deliberately does not read from the project. Without it every
@@ -48,7 +51,7 @@ public final class TestServer {
         DevVapidKeys.applyUnlessConfigured();
 
         SpringApplication.from(SensorHubApplication::main)
-                .with(DevelopmentDatabase.class)
+                .with(DevelopmentDatabase.class, DemoData.class)
                 .run(args);
     }
 
