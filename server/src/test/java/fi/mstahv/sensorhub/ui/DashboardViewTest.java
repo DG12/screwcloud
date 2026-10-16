@@ -428,6 +428,47 @@ class DashboardViewTest {
     }
 
     /*
+       Taking the meat down is done standing at the card, so the counter stops from
+       the card — but only after a question, which also says the sum it ends at.
+    */
+    @Test
+    void aCounterStopsFromTheCardAfterConfirming(@Autowired BrowserlessUIContext ui) {
+        Instant sixDaysAgo = Instant.now().minus(Duration.ofDays(6));
+        store("STOP", sixDaysAgo, 10.0, 10.0);
+        store("STOP", Instant.now(), 10.0, 10.0);
+        heatSums.start("STOP", "DHT", "hirvi", 40.0, sixDaysAgo);
+
+        ui.navigate(DashboardView.class, "STOP");
+        ui.find(org.vaadin.firitin.components.button.DeleteButton.class).first().click();
+
+        assertFalse(heatSums.countersFor("STOP", "DHT").isEmpty(),
+                "nothing is stopped before the reader has answered");
+        assertTrue(ui.find(com.vaadin.flow.component.html.Paragraph.class)
+                        .withTextContaining("It ends at 60.0 °Cd").exists(),
+                "the question gives the final sum");
+
+        ui.findButton().withText("Stop").click();
+
+        assertTrue(heatSums.countersFor("STOP", "DHT").isEmpty(), "the counter is stopped");
+        assertFalse(ui.findSpan().withTextContaining("hirvi").exists(),
+                "and gone from the card");
+    }
+
+    /* A tap by mistake is undone by saying no, and the counter keeps running. */
+    @Test
+    void cancellingTheQuestionKeepsTheCounter(@Autowired BrowserlessUIContext ui) {
+        store("KEEP", Instant.now(), 10.0, 10.0);
+        heatSums.start("KEEP", "DHT", "hirvi", 40.0, Instant.now().minus(Duration.ofDays(1)));
+
+        ui.navigate(DashboardView.class, "KEEP");
+        ui.find(org.vaadin.firitin.components.button.DeleteButton.class).first().click();
+        ui.findButton().withText("Cancel").click();
+
+        assertEquals(1, heatSums.countersFor("KEEP", "DHT").size(), "the counter still runs");
+        assertTrue(ui.findSpan().withTextContaining("hirvi").exists(), "and stays on the card");
+    }
+
+    /*
        A counter started from the settings has to show up on the card, with a
        forecast — that is the whole point of the feature.
     */

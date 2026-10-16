@@ -74,7 +74,7 @@ class SensorCard extends Card {
      * counters changes, and a handful of spans is nothing next to the grid this card
      * already avoids rebuilding.
      */
-    private HeatSumPanel heatSums = new HeatSumPanel(List.of());
+    private HeatSumPanel heatSums = new HeatSumPanel(List.of(), id -> { });
 
     private final String deviceId;
     private final String sensorId;
@@ -314,7 +314,10 @@ class SensorCard extends Card {
                                         currentTemperature)))
                         .toList();
 
-        HeatSumPanel replacement = new HeatSumPanel(progress);
+        HeatSumPanel replacement = new HeatSumPanel(progress, id -> {
+            context.heatSums().stop(id);
+            showHeatSums(lastTemperature);
+        });
         replace(heatSums, replacement);
         heatSums = replacement;
     }
