@@ -28,6 +28,8 @@ public class BuildJob {
     private final Board board;
     private final String deviceId;
     private final Instant requestedAt;
+    /** The browser that asked, recorded with the reservation; null if unknown. */
+    private final String requestedBy;
 
     private volatile State state = State.QUEUED;
     private volatile String message = "Waiting for a free moment";
@@ -35,10 +37,11 @@ public class BuildJob {
     private volatile Instant finishedAt;
     private volatile Consumer<BuildJob> listener = job -> { };
 
-    BuildJob(Board board, String deviceId, Instant requestedAt) {
+    BuildJob(Board board, String deviceId, Instant requestedAt, String requestedBy) {
         this.board = board;
         this.deviceId = deviceId;
         this.requestedAt = requestedAt;
+        this.requestedBy = requestedBy;
     }
 
     public String id() {
@@ -52,6 +55,11 @@ public class BuildJob {
 
     public String deviceId() {
         return deviceId;
+    }
+
+    /** The browser token that asked for this build, or null if it was not known. */
+    public String requestedBy() {
+        return requestedBy;
     }
 
     public State state() {

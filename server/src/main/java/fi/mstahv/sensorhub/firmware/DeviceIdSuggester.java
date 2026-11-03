@@ -106,14 +106,18 @@ public class DeviceIdSuggester {
      *
      * <p>Rebuilding for a device somebody already has is ordinary — a new
      * password, a moved network — so the row is touched rather than duplicated.
+     *
+     * @param builtByClient the browser token that asked for the build, or null if
+     *        it was not known; the latest builder replaces an earlier one
      */
     @Transactional
-    public void reserve(String deviceId) {
+    public void reserve(String deviceId, String builtByClient) {
         String normalised = normalise(deviceId);
         Instant now = Instant.now(clock);
-        builds.findByDeviceId(normalised)
-                .ifPresentOrElse(existing -> existing.setBuiltAt(now),
-                        () -> builds.save(new FirmwareBuild(normalised, now)));
+        FirmwareBuild row = builds.findByDeviceId(normalised)
+                .orElseGet(() -> builds.save(new FirmwareBuild(normalised, now)));
+        row.setBuiltAt(now);
+        row.setBuiltByClient(builtByClient);
     }
 
     private Set<String> taken() {

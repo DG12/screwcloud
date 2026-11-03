@@ -23,9 +23,11 @@ import fi.mstahv.sensorhub.validation.DeviceId;
  * is the several hours in between where two people would otherwise be handed the
  * same one.
  *
- * <p>It deliberately holds nothing about the build. Not the network, not the
- * password, not who asked — none of that is anybody's business afterwards, and a
- * row that does not have it cannot leak it.
+ * <p>It deliberately holds almost nothing about the build. Not the network and
+ * not the password — none of that is anybody's business afterwards, and a row
+ * that does not have it cannot leak it. The one exception is which browser asked
+ * ({@link #getBuiltByClient()}): an account created later claims its devices by
+ * it, and a browser token is already what every list here is keyed by.
  */
 @Entity
 @Table(name = "firmware_build",
@@ -46,6 +48,10 @@ public class FirmwareBuild {
     @Column(nullable = false)
     private Instant builtAt;
 
+    /** The browser token of the latest build, or null if it was not known. */
+    @Column(length = 64)
+    private String builtByClient;
+
     /** JPA requires a default constructor. */
     protected FirmwareBuild() {
     }
@@ -65,5 +71,13 @@ public class FirmwareBuild {
 
     public void setBuiltAt(Instant builtAt) {
         this.builtAt = builtAt;
+    }
+
+    public String getBuiltByClient() {
+        return builtByClient;
+    }
+
+    public void setBuiltByClient(String builtByClient) {
+        this.builtByClient = builtByClient;
     }
 }

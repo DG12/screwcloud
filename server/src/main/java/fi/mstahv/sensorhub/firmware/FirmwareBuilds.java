@@ -125,16 +125,18 @@ public class FirmwareBuilds {
     /**
      * Queues a build.
      *
+     * @param requestedBy the browser token asking, recorded with the reservation
+     *        so that an account can later claim the device; null if not yet known
      * @throws RejectedExecutionException when the queue is full, which is a
      *         normal condition and deserves its own answer rather than an error
      * @throws IllegalStateException when this server has no toolchain for the board
      */
-    public BuildJob submit(@Valid FirmwareRequest request) {
+    public BuildJob submit(@Valid FirmwareRequest request, String requestedBy) {
         if (!arduinoCli.isAvailable(request.board())) {
             throw new IllegalStateException(
                     "This server cannot build firmware for the " + request.board().caption());
         }
-        BuildJob job = new BuildJob(request.board(), request.deviceId(), Instant.now());
+        BuildJob job = new BuildJob(request.board(), request.deviceId(), Instant.now(), requestedBy);
         jobs.put(job.id(), job);
         try {
             worker.execute(() -> run(job, request));
@@ -301,7 +303,7 @@ public class FirmwareBuilds {
            Only now, because an identifier spent on a build that failed is an
            identifier nobody is using.
         */
-        deviceIds.reserve(job.deviceId());
+        deviceIds.reserve(job.deviceId(), job.requestedBy());
         log.info("Firmware build {} for {} finished", job.id(), job.deviceId());
         job.succeeded(kept);
     }

@@ -283,7 +283,7 @@ public class FirmwareBuildView extends NavigationView {
             */
             boolean existing = deviceIds.isTaken(request.deviceId());
             try {
-                show(builds.submit(request), existing);
+                show(builds.submit(request, clientId), existing);
             } catch (RejectedExecutionException busy) {
                 Notification.show("The server is building something else just now. "
                         + "Try again in a minute.");

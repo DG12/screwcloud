@@ -13,6 +13,7 @@ import fi.mstahv.sensorhub.TestDatabase;
 import fi.mstahv.sensorhub.store.FirmwareBuildRepository;
 import fi.mstahv.sensorhub.store.MeasurementStore;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -55,7 +56,7 @@ class DeviceIdSuggesterTest {
     @Test
     void anIdentifierBuiltForIsTakenBeforeTheDeviceHasEverReported() {
         String reserved = suggester.suggest().orElseThrow();
-        suggester.reserve(reserved);
+        suggester.reserve(reserved, null);
 
         // Nothing has arrived from it — the measurements have never heard of it —
         // and it must still not be handed to the next person who asks.
@@ -67,7 +68,7 @@ class DeviceIdSuggesterTest {
 
     @Test
     void takenDoesNotCareAboutCaseOrSurroundingSpace() {
-        suggester.reserve("AB2C");
+        suggester.reserve("AB2C", null);
 
         assertTrue(suggester.isTaken("ab2c"));
         assertTrue(suggester.isTaken("  AB2C "));
@@ -75,12 +76,21 @@ class DeviceIdSuggesterTest {
 
     @Test
     void rebuildingForTheSameDeviceTouchesTheRowRatherThanAddingOne() {
-        suggester.reserve("AB2C");
+        suggester.reserve("AB2C", null);
         var first = builds.findByDeviceId("AB2C").orElseThrow().getBuiltAt();
-        suggester.reserve("ab2c");
+        suggester.reserve("ab2c", null);
 
         assertTrue(builds.findDeviceIds().stream().filter("AB2C"::equals).count() == 1,
                 "one identifier, one row");
         assertFalse(builds.findByDeviceId("AB2C").orElseThrow().getBuiltAt().isBefore(first));
+    }
+
+    @Test
+    void theLatestBrowserToBuildIsTheOneRemembered() {
+        // An account claims its devices by this, so it must follow a rebuild.
+        suggester.reserve("CD3E", "browser-one");
+        suggester.reserve("CD3E", "browser-two");
+
+        assertEquals("browser-two", builds.findByDeviceId("CD3E").orElseThrow().getBuiltByClient());
     }
 }
