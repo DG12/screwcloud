@@ -198,6 +198,8 @@ public class FirmwareBuildView extends NavigationView {
         private final IntegerField sendIntervalMinutes = new IntegerField("Send interval");
         private final Select<FirmwareTransport> transport = new Select<>();
         private final Checkbox sleepBetweenSends = new Checkbox("Sleep between sends");
+        private final Checkbox encrypt = new Checkbox("Encrypt and sign transmissions");
+        private final Hint encryptionNeedsAccount = new Hint("");
 
         RequestForm() {
             super(FirmwareRequest.class);
@@ -253,11 +255,27 @@ public class FirmwareBuildView extends NavigationView {
                     + "While it does, the light is dark and the USB console drops out, so "
                     + "leave this off until the device is proven.");
 
+            /*
+               Offered to a signed-in reader only, because it makes the device
+               the account's — and said to everyone else, with the way to get
+               there, rather than hidden: somebody wondering whether their
+               readings travel in the clear deserves the answer here.
+            */
+            boolean signedIn = currentAccount.signedIn();
+            encrypt.setVisible(signedIn);
+            encrypt.setHelperText("The device seals every packet with a key of its own, so "
+                    + "nobody can read its readings on the way or send in its name. The device "
+                    + "becomes your account's: only you can build for this ID from now on, "
+                    + "from any browser you sign in on.");
+            encryptionNeedsAccount.setText("Readings travel unencrypted. To encrypt them, sign "
+                    + "in first: an encrypted device belongs to an account.");
+            encryptionNeedsAccount.setVisible(!signedIn);
+
             setSaveCaption("Build");
             setSavedHandler(this::startBuild);
             setEntity(new FirmwareRequest(boards.getFirst(), deviceIds.suggest().orElse(""), "", "",
                     FirmwareRequest.DEFAULT_SEND_INTERVAL_MINUTES, FirmwareTransport.AUTOMATIC,
-                    false));
+                    false, false));
             boardChosen(boards.getFirst());
         }
 
@@ -300,6 +318,8 @@ public class FirmwareBuildView extends NavigationView {
                 deviceId.setInvalid(true);
                 deviceId.setErrorMessage("This ID belongs to an account. Its owner can build "
                         + "for it after signing in; anyone else needs an ID of their own.");
+            } catch (FirmwareBuilds.Refused refused) {
+                Notification.show(refused.getMessage(), 8000, Notification.Position.MIDDLE);
             } catch (RejectedExecutionException busy) {
                 Notification.show("The server is building something else just now. "
                         + "Try again in a minute.");
@@ -317,6 +337,8 @@ public class FirmwareBuildView extends NavigationView {
                     new FieldRow(ssid, password),
                     new FieldRow(deviceId, sendIntervalMinutes, transport),
                     sleepBetweenSends,
+                    encrypt,
+                    encryptionNeedsAccount,
                     /*
                        What the identifier is *for*, which is not what it looks
                        like. A reader meeting this field has no reason to care

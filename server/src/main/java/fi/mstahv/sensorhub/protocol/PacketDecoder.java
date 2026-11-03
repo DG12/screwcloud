@@ -44,11 +44,14 @@ import java.util.List;
  * the packet, would mean the temperature in it is lost too, over a field nobody
  * asked for.
  *
- * <h2>The packet is unauthenticated</h2>
+ * <h2>Versions 1 and 2 are unauthenticated; version 3 is not</h2>
  *
- * <p>A UDP sender address is trivial to spoof, so the server must not trust the
- * data for anything beyond displaying it. If this ever gets another use, the
- * format needs something like an HMAC and a version bump.
+ * <p>A UDP sender address is trivial to spoof, so a plain packet proves nothing
+ * about where it came from. Version 3 ({@link SealedPacket}) carries version 2's
+ * body sealed with the device's own key; opening it is {@code PacketOpener}'s
+ * job, which hands the body back here through {@link #decodeBody}. A device that
+ * has started sealing is not allowed to fall back to a plain packet — that rule
+ * is the opener's as well.
  */
 public final class PacketDecoder {
 
@@ -116,6 +119,28 @@ public final class PacketDecoder {
                 : readSensors(buffer, count);
 
         return new DeviceMeasurement(deviceId, sequence, receivedAt, List.copyOf(sensors));
+    }
+
+    /**
+     * The body of an opened version 3 packet: version 2's sensor count and
+     * records, with the identifier and sequence taken from the sealed header.
+     *
+     * @throws IllegalArgumentException if the body is not well formed — which,
+     *         since it was authenticated, means a firmware bug rather than noise
+     */
+    public static DeviceMeasurement decodeBody(String deviceId, int sequence, byte[] body,
+                                               Instant receivedAt) {
+        if (body.length < 1) {
+            throw new IllegalArgumentException("Sealed body is empty");
+        }
+        ByteBuffer buffer = ByteBuffer.wrap(body).order(ByteOrder.BIG_ENDIAN);
+        int count = Byte.toUnsignedInt(buffer.get());
+        if (count > MAX_SENSORS) {
+            throw new IllegalArgumentException(
+                    "Sensor count " + count + " exceeds the limit " + MAX_SENSORS);
+        }
+        return new DeviceMeasurement(deviceId, sequence, receivedAt,
+                List.copyOf(readSensors(buffer, count)));
     }
 
     /**

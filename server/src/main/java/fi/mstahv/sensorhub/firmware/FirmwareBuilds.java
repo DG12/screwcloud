@@ -29,6 +29,7 @@ import jakarta.validation.Valid;
 
 import org.springframework.validation.annotation.Validated;
 
+import fi.mstahv.sensorhub.keys.DeviceKeys;
 import fi.mstahv.sensorhub.ownership.Ownership;
 
 /**
@@ -75,6 +76,7 @@ public class FirmwareBuilds {
     private final SketchSource source;
     private final DeviceIdSuggester deviceIds;
     private final Ownership ownership;
+    private final DeviceKeys deviceKeys;
     private final Path workDir;
     private final Path buildCache;
     private final Path sketchRoot;
@@ -86,7 +88,7 @@ public class FirmwareBuilds {
     private final Map<String, BuildJob> jobs = new ConcurrentHashMap<>();
 
     FirmwareBuilds(ArduinoCli arduinoCli, SketchSource source, DeviceIdSuggester deviceIds,
-                   Ownership ownership,
+                   Ownership ownership, DeviceKeys deviceKeys,
                    @Value("${sensorhub.firmware.work-dir:${user.home}/screwcloud-builds}") Path workDir,
                    @Value("${sensorhub.firmware.queue-limit:5}") int queueLimit,
                    @Value("${sensorhub.firmware.timeout:5m}") Duration timeout,
@@ -95,6 +97,7 @@ public class FirmwareBuilds {
         this.source = source;
         this.deviceIds = deviceIds;
         this.ownership = ownership;
+        this.deviceKeys = deviceKeys;
         this.workDir = workDir;
         /*
            All three are shared between builds and reused, which is what makes a
@@ -145,6 +148,20 @@ public class FirmwareBuilds {
         if (!ownership.mayBuild(request.deviceId(), accountId)) {
             throw new Ownership.OwnedByAnother(request.deviceId());
         }
+        if (request.encrypt() && accountId == null) {
+            throw new Refused("Encryption needs an account: the device becomes the account's, "
+                    + "and only its owner can build for it after that. Sign in first.");
+        }
+        if (!request.encrypt() && ownership.levelOf(request.deviceId()).restricted()) {
+            throw new Refused("This device is shown only to accounts, which a plain device "
+                    + "cannot keep to. Set its access level to Open first, or build it encrypted.");
+        }
+        /*
+           Made now, written into this build's config.h, and stored only if the
+           build succeeds. It lives in this closure and in the image; nowhere else
+           until then.
+        */
+        byte[] key = request.encrypt() ? deviceKeys.generate() : null;
         if (!arduinoCli.isAvailable(request.board())) {
             throw new IllegalStateException(
                     "This server cannot build firmware for the " + request.board().caption());
@@ -152,7 +169,7 @@ public class FirmwareBuilds {
         BuildJob job = new BuildJob(request.board(), request.deviceId(), Instant.now(), requestedBy);
         jobs.put(job.id(), job);
         try {
-            worker.execute(() -> run(job, request));
+            worker.execute(() -> run(job, request, key, accountId));
         } catch (RejectedExecutionException full) {
             jobs.remove(job.id());
             throw full;
@@ -185,7 +202,7 @@ public class FirmwareBuilds {
         jobs.remove(job.id());
     }
 
-    private void run(BuildJob job, FirmwareRequest request) {
+    private void run(BuildJob job, FirmwareRequest request, byte[] key, Long accountId) {
         Path sketch = null;
         try {
             job.progress(BuildJob.State.RUNNING, "Fetching the current firmware");
@@ -194,10 +211,17 @@ public class FirmwareBuilds {
             sketch = source.syncInto(sketchRoot, job.board());
 
             job.progress(BuildJob.State.RUNNING, "Writing the configuration");
-            writeConfig(request, sketch);
+            writeConfig(request, key, sketch);
 
             job.progress(BuildJob.State.RUNNING, "Compiling — this takes a moment");
-            compile(job, sketch);
+            compile(job, sketch, () -> settle(job, request, key, accountId));
+        } catch (Ownership.OwnedByAnother lostTheRace) {
+            // Two encrypted builds for one free identifier, and the other finished first.
+            log.info("Firmware build {} for {}: the identifier was taken meanwhile",
+                    job.id(), job.deviceId());
+            job.progress(BuildJob.State.FAILED, "Another account's encrypted build for "
+                    + job.deviceId() + " finished first, so the ID is theirs now. "
+                    + "Build again with an ID of your own.");
         } catch (IOException | RuntimeException failure) {
             /*
                The reader is told that it failed and nothing else. The source is
@@ -231,14 +255,14 @@ public class FirmwareBuilds {
         }
     }
 
-    private void writeConfig(FirmwareRequest request, Path sketch) throws IOException {
+    private void writeConfig(FirmwareRequest request, byte[] key, Path sketch) throws IOException {
         String template = source.template(sketch);
         try (BufferedWriter out = Files.newBufferedWriter(sketch.resolve("config.h"))) {
-            ConfigHeader.write(request, template, out);
+            ConfigHeader.write(request, key, template, out);
         }
     }
 
-    private void compile(BuildJob job, Path sketch) throws IOException {
+    private void compile(BuildJob job, Path sketch, Runnable onSuccess) throws IOException {
         Path logFile = workDir.resolve("last-compile.log");
         Board board = job.board();
         List<String> command = List.of(arduinoCli.executable(), "compile",
@@ -298,6 +322,13 @@ public class FirmwareBuilds {
         }
 
         /*
+           Before the image is copied anywhere: if this fails — another account
+           took the identifier while the compiler ran — no file holding a key that
+           will never be accepted is left behind for the sweep to find.
+        */
+        onSuccess.run();
+
+        /*
            Out of the shared build directory before the next build overwrites it,
            and into one of this job's own that discard() can delete whole. The
            ESP32's image loses its padding on the way — see MergedImage.
@@ -319,6 +350,35 @@ public class FirmwareBuilds {
         deviceIds.reserve(job.deviceId(), job.requestedBy());
         log.info("Firmware build {} for {} finished", job.id(), job.deviceId());
         job.succeeded(kept);
+    }
+
+    /**
+     * What a successful build changes beyond the file: who owns the device, and
+     * which key its packets will open with.
+     *
+     * <p>An encrypted build takes ownership — which can fail here if somebody
+     * else's encrypted build for the same identifier finished first, in which
+     * case this one fails and its key is never stored — and puts its key in the
+     * pending slot. A plain build forgets the device's keys, so that its plain
+     * packets are accepted again.
+     */
+    private void settle(BuildJob job, FirmwareRequest request, byte[] key, Long accountId) {
+        if (request.encrypt()) {
+            ownership.take(job.deviceId(), accountId);
+            deviceKeys.expect(job.deviceId(), key);
+        } else {
+            deviceKeys.forget(job.deviceId());
+        }
+    }
+
+    /**
+     * A build this server will not make, with the reason in words for the reader.
+     * Not an error: the request was understood and is refused on purpose.
+     */
+    public static class Refused extends RuntimeException {
+        public Refused(String readerMessage) {
+            super(readerMessage);
+        }
     }
 
     private static Path findImage(Path buildPath, Board board) throws IOException {

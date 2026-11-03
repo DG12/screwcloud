@@ -34,6 +34,9 @@ import fi.mstahv.sensorhub.validation.WifiPassphrase;
  *        question; a board with one radio ignores it
  * @param sleepBetweenSends whether the chip sleeps between sends — the ESP32's
  *        question; see {@link Board#offersSleep()}
+ * @param encrypt whether the device seals its packets (protocol version 3). Only
+ *        for a signed-in account, which then owns the device; see
+ *        {@code packet-encryption.md}
  */
 public record FirmwareRequest(
         @NotNull Board board,
@@ -42,7 +45,8 @@ public record FirmwareRequest(
         @WifiPassphrase String password,
         @Min(1) @Max(60) int sendIntervalMinutes,
         @NotNull FirmwareTransport transport,
-        boolean sleepBetweenSends) {
+        boolean sleepBetweenSends,
+        boolean encrypt) {
 
     /** What the device's config.h ships with, and a sensible default here too. */
     public static final int DEFAULT_SEND_INTERVAL_MINUTES = 5;
@@ -64,7 +68,7 @@ public record FirmwareRequest(
     public String toString() {
         return "FirmwareRequest[board=%s, deviceId=%s, ssid=%s, password=%s, "
                 .formatted(board, deviceId, ssid, password.isEmpty() ? "<none>" : "<hidden>")
-                + "sendIntervalMinutes=%d, transport=%s, sleepBetweenSends=%s]"
-                .formatted(sendIntervalMinutes, transport, sleepBetweenSends);
+                + "sendIntervalMinutes=%d, transport=%s, sleepBetweenSends=%s, encrypt=%s]"
+                .formatted(sendIntervalMinutes, transport, sleepBetweenSends, encrypt);
     }
 }

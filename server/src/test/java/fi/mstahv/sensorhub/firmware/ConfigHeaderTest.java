@@ -30,6 +30,41 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ConfigHeaderTest {
 
+    private static final byte[] KEY = {
+            0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
+            (byte) 0x88, (byte) 0x99, (byte) 0xAA, (byte) 0xBB,
+            (byte) 0xCC, (byte) 0xDD, (byte) 0xEE, (byte) 0xFF};
+
+    @ParameterizedTest
+    @EnumSource(Board.class)
+    void anEncryptedBuildCarriesItsKeyAndTheSwitch(Board board) throws IOException {
+        String header = generate(new FirmwareRequest(board, "ABCD", "net", "password", 5,
+                FirmwareTransport.AUTOMATIC, false, true));
+
+        assertTrue(header.contains("\n#define ENCRYPT_PACKETS\n"), header);
+        assertTrue(header.contains("static const uint8_t DEVICE_KEY[16] = { 0x00, 0x11, 0x22, 0x33, "
+                + "0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF };"), header);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Board.class)
+    void aPlainBuildCarriesNoKeyAndNoSwitch(Board board) throws IOException {
+        String header = generate(new FirmwareRequest(board, "ABCD", "net", "password", 5,
+                FirmwareTransport.AUTOMATIC, false, false));
+
+        assertTrue(header.contains("\n//#define ENCRYPT_PACKETS\n"), header);
+        assertTrue(header.contains("static const uint8_t DEVICE_KEY[16] = { 0x00, 0x00, 0x00"), header);
+    }
+
+    @Test
+    void aKeyGoesWithEncryptionAndOnlyWithIt() {
+        FirmwareRequest plain = new FirmwareRequest(Board.PICO_2_W, "ABCD", "net", "password", 5,
+                FirmwareTransport.AUTOMATIC, false, false);
+        assertThrows(IllegalArgumentException.class,
+                () -> ConfigHeader.write(plain, KEY, Files.readString(template(Board.PICO_2_W)),
+                        new StringWriter()));
+    }
+
     private static Path template(Board board) {
         return Path.of("..", board.sketch(), "config.h.example");
     }
@@ -40,12 +75,13 @@ class ConfigHeaderTest {
 
     private static String generate(FirmwareRequest request) throws IOException {
         StringWriter out = new StringWriter();
-        ConfigHeader.write(request, Files.readString(template(request.board())), out);
+        ConfigHeader.write(request, request.encrypt() ? KEY : null,
+                Files.readString(template(request.board())), out);
         return out.toString();
     }
 
     private static FirmwareRequest request(String ssid, String password) {
-        return new FirmwareRequest(Board.PICO_2_W, "ABCD", ssid, password, 5, FirmwareTransport.AUTOMATIC, false);
+        return new FirmwareRequest(Board.PICO_2_W, "ABCD", ssid, password, 5, FirmwareTransport.AUTOMATIC, false, false);
     }
 
     @ParameterizedTest
@@ -53,13 +89,13 @@ class ConfigHeaderTest {
     void theRepositoryTemplateStillHasEverythingThisNeeds(Board board) throws IOException {
         // Fails loudly if the firmware renames a setting. That is the contract.
         generate(new FirmwareRequest(board, "ABCD", "net", "password", 5,
-                FirmwareTransport.AUTOMATIC, false));
+                FirmwareTransport.AUTOMATIC, false, false));
     }
 
     @Test
     void theEsp32GetsTheSameValuesAndNoRadioQuestion() throws IOException {
         String header = generate(new FirmwareRequest(Board.ESP32_S3, "abcd", "Wifi", "hunter22",
-                15, FirmwareTransport.AUTOMATIC, false));
+                15, FirmwareTransport.AUTOMATIC, false, false));
 
         assertTrue(header.contains(
                 "static const char DEVICE_ID[5] = { 0x41, 0x42, 0x43, 0x44, 0x00 };"), header);
@@ -80,9 +116,9 @@ class ConfigHeaderTest {
     @Test
     void theEsp32SleepsOnlyWhenAsked() throws IOException {
         String awake = generate(new FirmwareRequest(Board.ESP32_C3, "ABCD", "net", "password", 5,
-                FirmwareTransport.WIFI, false));
+                FirmwareTransport.WIFI, false, false));
         String asleep = generate(new FirmwareRequest(Board.ESP32_C3, "ABCD", "net", "password", 5,
-                FirmwareTransport.WIFI, true));
+                FirmwareTransport.WIFI, true, false));
 
         assertTrue(awake.contains("\n//#define SLEEP_BETWEEN_SENDS\n"), awake);
         assertFalse(awake.contains("\n#define SLEEP_BETWEEN_SENDS\n"), awake);
@@ -94,7 +130,7 @@ class ConfigHeaderTest {
     void thePicoIsNotAskedToSleep() throws IOException {
         // Its template has no such line, and asking for one would trip the drift detector.
         String header = generate(new FirmwareRequest(Board.PICO_2_W, "ABCD", "net", "password", 5,
-                FirmwareTransport.AUTOMATIC, true));
+                FirmwareTransport.AUTOMATIC, true, false));
 
         assertFalse(header.contains("SLEEP_BETWEEN_SENDS"), header);
     }
@@ -112,7 +148,7 @@ class ConfigHeaderTest {
     @Test
     void theDeviceIdIsUpperCasedAndStripped() throws IOException {
         String header = generate(
-                new FirmwareRequest(Board.PICO_2_W, "  topi ", "net", "password", 5, FirmwareTransport.AUTOMATIC, false));
+                new FirmwareRequest(Board.PICO_2_W, "  topi ", "net", "password", 5, FirmwareTransport.AUTOMATIC, false, false));
 
         // T O P I, then the terminator.
         assertTrue(header.contains(
@@ -171,7 +207,7 @@ class ConfigHeaderTest {
     @Test
     void theSendIntervalIsWrittenInMinutes() throws IOException {
         String header = generate(
-                new FirmwareRequest(Board.PICO_2_W, "ABCD", "net", "password", 15, FirmwareTransport.AUTOMATIC, false));
+                new FirmwareRequest(Board.PICO_2_W, "ABCD", "net", "password", 15, FirmwareTransport.AUTOMATIC, false, false));
 
         assertTrue(header.contains(
                 "static const unsigned long SEND_INTERVAL_MS = 15UL * 60UL * 1000UL;"), header);
@@ -181,7 +217,7 @@ class ConfigHeaderTest {
     void exactlyOneTransportIsDefinedWhicheverWasAsked() throws IOException {
         for (FirmwareTransport transport : FirmwareTransport.values()) {
             String header = generate(
-                    new FirmwareRequest(Board.PICO_2_W, "ABCD", "net", "password", 5, transport, false));
+                    new FirmwareRequest(Board.PICO_2_W, "ABCD", "net", "password", 5, transport, false, false));
 
             assertTrue(header.contains("\n#define " + transport.macro() + "\n"),
                     transport + " should be the one defined");
@@ -201,7 +237,7 @@ class ConfigHeaderTest {
 
         StringWriter out = new StringWriter();
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
-                () -> ConfigHeader.write(request("net", "password"), mangled, out));
+                () -> ConfigHeader.write(request("net", "password"), null, mangled, out));
         assertTrue(thrown.getMessage().contains("WIFI_SSID"), thrown.getMessage());
     }
 

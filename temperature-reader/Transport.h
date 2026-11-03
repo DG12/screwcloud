@@ -27,7 +27,7 @@ public:
   // Called from setup(). Failure is not final — send() retries as needed.
   virtual bool begin() = 0;
 
-  virtual bool send(const uint8_t *data, uint8_t length) = 0;
+  virtual bool send(const uint8_t *data, uint16_t length) = 0;
 
   virtual const char *name() const = 0;
 
@@ -67,7 +67,7 @@ public:
     return waitForConnection();
   }
 
-  bool send(const uint8_t *data, uint8_t length) override {
+  bool send(const uint8_t *data, uint16_t length) override {
     if (WiFi.status() != WL_CONNECTED && !begin()) {
       failure = "NO WIFI";
       return false;
@@ -311,7 +311,7 @@ public:
     return true;
   }
 
-  bool send(const uint8_t *data, uint8_t length) override {
+  bool send(const uint8_t *data, uint16_t length) override {
     char cmd[96];
 
     if (!initialised && !begin()) {
@@ -449,7 +449,7 @@ private:
      How many payload bytes the module may still be waiting for. Zero when the
      command channel is known to be clear.
   */
-  uint8_t outstanding = 0;
+  uint16_t outstanding = 0;
 
   /**
      Records why this send failed and puts the module back into a state the next
@@ -627,7 +627,7 @@ private:
       Serial.printf("SIM7028: feeding %u byte(s) the module was still owed\n",
                     outstanding);
       resetBuffer();  // before the write, for the reason given at resetBuffer()
-      for (uint8_t i = 0; i < outstanding; i++) {
+      for (uint16_t i = 0; i < outstanding; i++) {
         Serial1.write((uint8_t)0);
       }
       outstanding = 0;

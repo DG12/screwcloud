@@ -44,6 +44,16 @@
 #include "config.h"
 #include "Protocol.h"
 #include "Transport.h"
+#include "Sealing.h"
+
+#ifdef ENCRYPT_PACKETS
+/*
+   Seals each packet with this device's key before it leaves; see Sealing.h.
+   Without ENCRYPT_PACKETS — any build not made encrypted on the server's
+   firmware page — packets go out plain, as they always have.
+*/
+static Sealer sealer;
+#endif
 
 #ifdef USE_WIFI
 static WiFiTransport wifiTransport;
@@ -1087,7 +1097,18 @@ static void reportMeasurements() {
     return;
   }
 
+#ifdef ENCRYPT_PACKETS
+  uint8_t sealed[SEALED_MAX_SIZE];
+  size_t sealedSize = sealer.seal(packet.data(), packet.size(), sealed, sizeof(sealed));
+  if (sealedSize == 0) {
+    // Sealer has said why on the console, once; repeating it every cycle helps nobody.
+    Serial.println("Send skipped: packets cannot be sealed");
+    return;
+  }
+  bool sent = transport->send(sealed, sealedSize);
+#else
   bool sent = transport->send(packet.data(), packet.size());
+#endif
   linkState.recordResult(sent, transport->lastFailure());
   statusLed.setStatus(linkState.status);
 
@@ -1152,6 +1173,14 @@ static void rebootIfHopeless() {
 
 void setup() {
   Serial.begin(115200);
+
+#ifdef ENCRYPT_PACKETS
+  /*
+     Before the radios start: the boot epoch is written to flash here, and a
+     flash write is simplest with nothing else running.
+  */
+  sealer.begin(DEVICE_KEY);
+#endif
 
   statusLed.begin();
   dhtSensor.begin();

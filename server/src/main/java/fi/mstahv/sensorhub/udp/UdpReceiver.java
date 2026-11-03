@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 import fi.mstahv.sensorhub.alerts.HeatSumAlerts;
 import fi.mstahv.sensorhub.alerts.TemperatureAlerts;
 import fi.mstahv.sensorhub.protocol.DeviceMeasurement;
-import fi.mstahv.sensorhub.protocol.PacketDecoder;
+import fi.mstahv.sensorhub.keys.PacketOpener;
 import fi.mstahv.sensorhub.store.MeasurementStore;
 import fi.mstahv.sensorhub.updates.DeviceUpdates;
 
@@ -31,7 +31,10 @@ public class UdpReceiver implements SmartLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(UdpReceiver.class);
 
-    /** Comfortably above the largest possible packet (8 + 8 x 8 = 72 bytes). */
+    /**
+     * Comfortably above the largest possible packet: 264 bytes in version 2, and
+     * 18 more when it is sealed.
+     */
     private static final int MAX_PACKET_SIZE = 512;
 
     /**
@@ -41,6 +44,7 @@ public class UdpReceiver implements SmartLifecycle {
      */
     private static final int PREVIEW_BYTES = 24;
 
+    private final PacketOpener opener;
     private final MeasurementStore store;
     private final TemperatureAlerts alerts;
     private final HeatSumAlerts heatSums;
@@ -51,8 +55,9 @@ public class UdpReceiver implements SmartLifecycle {
     private DatagramSocket socket;
     private Thread thread;
 
-    UdpReceiver(MeasurementStore store, TemperatureAlerts alerts, HeatSumAlerts heatSums,
+    UdpReceiver(PacketOpener opener, MeasurementStore store, TemperatureAlerts alerts, HeatSumAlerts heatSums,
                 DeviceUpdates updates, @Value("${sensorhub.udp.port}") int port) {
+        this.opener = opener;
         this.store = store;
         this.alerts = alerts;
         this.heatSums = heatSums;
@@ -105,7 +110,7 @@ public class UdpReceiver implements SmartLifecycle {
             }
             try {
                 DeviceMeasurement measurement =
-                        PacketDecoder.decode(packet.getData(), packet.getLength(), Instant.now());
+                        opener.open(packet.getData(), packet.getLength(), Instant.now());
                 store.store(measurement);
                 log.info("Received from {}: {} sensors, sequence {}",
                         measurement.deviceId(), measurement.sensors().size(), measurement.sequence());

@@ -62,6 +62,13 @@ public final class ConfigHeader {
     private static final Pattern SEND_INTERVAL =
             Pattern.compile("^static const unsigned long SEND_INTERVAL_MS = .*;$", Pattern.MULTILINE);
 
+    /** Sealing on or off, in both templates; see packet-encryption.md. */
+    static final String ENCRYPT_MACRO = "ENCRYPT_PACKETS";
+    private static final Pattern ENCRYPT =
+            Pattern.compile("^(?://)?#define " + ENCRYPT_MACRO + "[ \t]*$", Pattern.MULTILINE);
+    private static final Pattern DEVICE_KEY =
+            Pattern.compile("^static const uint8_t DEVICE_KEY\\[16] = .*;$", Pattern.MULTILINE);
+
     /** The ESP32's sleep switch, live or commented out — whichever the template ships with. */
     static final String SLEEP_MACRO = "SLEEP_BETWEEN_SENDS";
     private static final Pattern SLEEP =
@@ -77,13 +84,17 @@ public final class ConfigHeader {
      * send it straight at a file or a process without a copy in between.
      *
      * @param request what to configure it for
+     * @param key the device's key when {@code request.encrypt()}, null otherwise
      * @param template the {@code config.h.example} of the checkout being built
      * @param out where the result goes
      * @throws IllegalStateException if the template no longer contains a
      *         declaration this needs to change — see the class notes
      */
-    public static void write(FirmwareRequest request, String template, Writer out)
+    public static void write(FirmwareRequest request, byte[] key, String template, Writer out)
             throws IOException {
+        if (request.encrypt() != (key != null)) {
+            throw new IllegalArgumentException("A key goes with encryption, and only with it");
+        }
         String result = template;
         result = replaceOnce(result, DEVICE_ID, "DEVICE_ID",
                 "static const char DEVICE_ID[5] = " + byteArray(request.deviceId(), 4) + ";");
@@ -112,7 +123,29 @@ public final class ConfigHeader {
             result = replaceOnce(result, SLEEP, SLEEP_MACRO,
                     (request.sleepBetweenSends() ? "" : "//") + "#define " + SLEEP_MACRO);
         }
+        /*
+           Both templates carry the key and the switch, so both are rewritten
+           every time — a plain build gets zeros, and the switch commented out,
+           whatever the template happened to ship with.
+        */
+        result = replaceOnce(result, ENCRYPT, ENCRYPT_MACRO,
+                (request.encrypt() ? "" : "//") + "#define " + ENCRYPT_MACRO);
+        result = replaceOnce(result, DEVICE_KEY, "DEVICE_KEY",
+                "static const uint8_t DEVICE_KEY[16] = "
+                        + keyArray(key == null ? new byte[16] : key) + ";");
         out.write(result);
+    }
+
+    /** The key's sixteen bytes as an initialiser, with no terminator — it is not a string. */
+    static String keyArray(byte[] key) {
+        if (key.length != 16) {
+            throw new IllegalArgumentException("A device key is 16 bytes");
+        }
+        StringBuilder initialiser = new StringBuilder("{ ");
+        for (int i = 0; i < key.length; i++) {
+            initialiser.append(i == 0 ? "" : ", ").append("0x%02X".formatted(key[i]));
+        }
+        return initialiser.append(" }").toString();
     }
 
     /**

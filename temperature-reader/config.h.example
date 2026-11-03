@@ -28,6 +28,19 @@
 */
 static const char DEVICE_ID[5] = "ABCD";
 
+/*
+   Encrypted transmissions (protocol version 3), set by the server's firmware
+   page when "Encrypt and sign transmissions" is chosen. Every packet is sealed
+   with this device's own key, so its readings cannot be read on the way and
+   nobody else can send in its name. See packet-encryption.md.
+
+   The key is made by the server for one build and is useless anywhere else, so
+   leave both lines as they are when building by hand: the device then sends
+   plain packets, as it always has.
+*/
+//#define ENCRYPT_PACKETS
+static const uint8_t DEVICE_KEY[16] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
 // Send interval. Default 5 min.
 static const unsigned long SEND_INTERVAL_MS = 5UL * 60UL * 1000UL;
 

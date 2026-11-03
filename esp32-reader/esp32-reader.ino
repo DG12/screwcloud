@@ -51,6 +51,16 @@
 
 #include "config.h"
 #include "Protocol.h"
+#include "Sealing.h"
+
+#ifdef ENCRYPT_PACKETS
+/*
+   Seals each packet with this device's key before it leaves; see Sealing.h.
+   Without ENCRYPT_PACKETS — any build not made encrypted on the server's
+   firmware page — packets go out plain, as they always have.
+*/
+static Sealer sealer;
+#endif
 
 // Ruuvi Innovations Ltd, Bluetooth SIG company identifier (little endian on the wire)
 static const uint16_t RUUVI_COMPANY_ID = 0x0499;
@@ -760,7 +770,7 @@ static void disconnectWiFi() {
    Sends one packet and says why not if it could not. The reasons are the Pico
    WiFi transport's, word for word.
 */
-static bool sendPacket(const MeasurementPacket &packet, const char *&failure) {
+static bool sendPacket(const uint8_t *data, size_t size, const char *&failure) {
   if (!connectWiFi()) {
     failure = "NO WIFI";
     return false;
@@ -770,7 +780,7 @@ static bool sendPacket(const MeasurementPacket &packet, const char *&failure) {
     failure = "NO HOST";
     return false;
   }
-  udp.write(packet.data(), packet.size());
+  udp.write(data, size);
   if (udp.endPacket() != 1) {
     failure = "NO SEND";
     return false;
@@ -820,7 +830,18 @@ static void reportMeasurements() {
   }
 
   const char *failure = "";
-  bool sent = sendPacket(packet, failure);
+#ifdef ENCRYPT_PACKETS
+  uint8_t sealed[SEALED_MAX_SIZE];
+  size_t sealedSize = sealer.seal(packet.data(), packet.size(), sealed, sizeof(sealed));
+  if (sealedSize == 0) {
+    // Sealer has said why on the console, once; repeating it every cycle helps nobody.
+    Serial.println("Send skipped: packets cannot be sealed");
+    return;
+  }
+  bool sent = sendPacket(sealed, sealedSize, failure);
+#else
+  bool sent = sendPacket(packet.data(), packet.size(), failure);
+#endif
   linkState.recordResult(sent, failure);
   statusLed.setStatus(linkState.status);
 
@@ -1001,6 +1022,14 @@ void setup() {
      advertisement, and the rest is waiting.
   */
   setCpuFrequencyMhz(CPU_FREQUENCY_MHZ);
+
+#ifdef ENCRYPT_PACKETS
+  /*
+     Every deep-sleep wake comes through here too; Sealer tells that from a
+     cold start and keeps its epoch for the former.
+  */
+  sealer.begin(DEVICE_KEY);
+#endif
 
   statusLed.begin();
   ruuviTags.begin();
