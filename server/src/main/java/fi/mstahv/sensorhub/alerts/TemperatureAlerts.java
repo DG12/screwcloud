@@ -127,7 +127,7 @@ public class TemperatureAlerts {
                 zone.label(), String.format(Locale.ROOT, "%.2f", sensor.temperature()));
         log.info("{}/{} moved to {}, notifying {} subscriber(s)",
                 deviceId, sensor.sensorId(), zone, recipients.size());
-        recipients.forEach(recipient -> webPush.send(recipient, title, body));
+        recipients.forEach(recipient -> webPush.sendAbout(deviceId, recipient, title, body));
     }
 
     /**

@@ -49,6 +49,21 @@ class DeviceLinkCard extends Card {
                    DeviceActivity activity,
                    boolean silenceAlertEnabled, Consumer<Boolean> onSilenceAlertChanged,
                    Runnable onRemove) {
+        this(deviceId, displayName, imageUrl, latest, activity, silenceAlertEnabled,
+                onSilenceAlertChanged, onRemove, null);
+    }
+
+    /**
+     * @param locked why the readings are not shown to this viewer, or null when
+     *        they are. A locked card keeps its name and picture — the viewer put
+     *        it on their list and should recognise it — and shows nothing that
+     *        came from the device, not even when it last reported.
+     */
+    DeviceLinkCard(String deviceId, String displayName, String imageUrl,
+                   Optional<DeviceMeasurement> latest,
+                   DeviceActivity activity,
+                   boolean silenceAlertEnabled, Consumer<Boolean> onSilenceAlertChanged,
+                   Runnable onRemove, String locked) {
         addThemeVariants(CardVariant.OUTLINED);
 
         /*
@@ -82,11 +97,14 @@ class DeviceLinkCard extends Card {
             setMedia(new Image(imageUrl, ""));
             addThemeVariants(CardVariant.COVER_MEDIA);
         }
+        setHeaderSuffix(new RemoveButton(onRemove));
+        if (locked != null) {
+            setSubtitle(locked);
+            return;
+        }
         latest.ifPresentOrElse(
                 measurement -> setSubtitle(summarise(measurement)),
                 () -> setSubtitle("No measurements yet"));
-
-        setHeaderSuffix(new RemoveButton(onRemove));
 
         Facts facts = new Facts(new Span(latest.map(DeviceLinkCard::sensorCount).orElse("—")));
         if (activity.silent()) {

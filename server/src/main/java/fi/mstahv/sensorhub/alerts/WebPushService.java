@@ -17,6 +17,7 @@ import com.vaadin.flow.server.webpush.WebPushKeys;
 import com.vaadin.flow.server.webpush.WebPushMessage;
 import com.vaadin.flow.server.webpush.WebPushSubscription;
 
+import fi.mstahv.sensorhub.ownership.DeviceAccess;
 import fi.mstahv.sensorhub.store.AlertSubscriptionStore;
 import fi.mstahv.sensorhub.store.PushSubscription;
 import jakarta.annotation.PreDestroy;
@@ -39,7 +40,12 @@ public class WebPushService {
 
     private static final Logger log = LoggerFactory.getLogger(WebPushService.class);
 
+    /** Wording of a notification about a Strong device: nothing that says which. */
+    static final String ANONYMOUS_TITLE = "Sensor alert";
+    static final String ANONYMOUS_BODY = "Open ScrewCloud to see what it is about.";
+
     private final AlertSubscriptionStore subscriptions;
+    private final DeviceAccess access;
     private final String publicKey;
     private final WebPush webPush;
 
@@ -56,11 +62,12 @@ public class WebPushService {
                 return thread;
             });
 
-    WebPushService(AlertSubscriptionStore subscriptions,
+    WebPushService(AlertSubscriptionStore subscriptions, DeviceAccess access,
                    @Value("${sensorhub.webpush.public-key}") String publicKey,
                    @Value("${sensorhub.webpush.private-key}") String privateKey,
                    @Value("${sensorhub.webpush.subject}") String subject) {
         this.subscriptions = subscriptions;
+        this.access = access;
         this.publicKey = publicKey;
 
         if (publicKey.isBlank() || privateKey.isBlank() || subject.isBlank()) {
@@ -253,6 +260,25 @@ public class WebPushService {
             return;
         }
         sender.execute(() -> deliver(subscription, title, body));
+    }
+
+    /**
+     * Sends a notification about a device, as its access level allows.
+     *
+     * <p>Every alert goes through here, so the device's level is honoured in one
+     * place: a browser the level does not admit gets nothing, and at Strong the
+     * text says only that there is something to look at — a lock screen is not a
+     * place where a passkey has been presented.
+     */
+    public void sendAbout(String deviceId, PushSubscription subscription, String title, String body) {
+        if (!access.mayNotify(deviceId, subscription.getClientId())) {
+            return;
+        }
+        if (access.anonymousNotifications(deviceId)) {
+            send(subscription, ANONYMOUS_TITLE, ANONYMOUS_BODY);
+        } else {
+            send(subscription, title, body);
+        }
     }
 
     private void deliver(PushSubscription subscription, String title, String body) {

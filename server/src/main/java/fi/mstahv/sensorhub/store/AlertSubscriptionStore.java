@@ -147,4 +147,13 @@ public class AlertSubscriptionStore {
                 .flatMap(clientId -> pushSubscriptions.findByClientId(clientId).stream())
                 .toList();
     }
+
+    /**
+     * Forgets one browser's alert choices for one device: it has lost access to
+     * the device, and an alert about it would tell it what it may no longer see.
+     */
+    @Transactional
+    public void forget(String clientId, String deviceId) {
+        alertSubscriptions.deleteByClientIdAndDeviceId(clientId, deviceId.strip().toUpperCase());
+    }
 }

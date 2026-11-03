@@ -1,5 +1,7 @@
 package fi.mstahv.sensorhub.ui;
 
+import com.vaadin.flow.component.AttachEvent;
+import com.vaadin.flow.component.html.Section;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.dependency.StyleSheet;
 import com.vaadin.flow.component.notification.Notification;
@@ -17,6 +19,11 @@ import org.vaadin.firitin.form.BeanValidationForm;
 import org.vaadin.firitin.layouts.Column;
 import org.vaadin.firitin.layouts.NavigationView;
 
+import fi.mstahv.sensorhub.account.Accounts;
+import fi.mstahv.sensorhub.account.CurrentAccount;
+import fi.mstahv.sensorhub.keys.DeviceKeys;
+import fi.mstahv.sensorhub.ownership.DeviceAccess;
+import fi.mstahv.sensorhub.ownership.Ownership;
 import fi.mstahv.sensorhub.store.DeviceSettingsStore;
 
 /**
@@ -57,12 +64,21 @@ public class DeviceSettingsView extends NavigationView
     }
 
     private final DeviceSettingsStore settings;
+    private final DeviceAccess access;
+    private final CurrentAccount currentAccount;
+    private final Ownership ownership;
+    private final Accounts accounts;
+    private final DeviceKeys keys;
     private final SecondaryText identifier = new SecondaryText();
+    private final SecondaryText owner = new SecondaryText();
     private final SettingsForm form = new SettingsForm();
+    private final Section ownerPanel = new Section();
 
     private String deviceId;
 
-    public DeviceSettingsView(DeviceSettingsStore settings) {
+    public DeviceSettingsView(DeviceSettingsStore settings, DeviceAccess access,
+                              CurrentAccount currentAccount, Ownership ownership,
+                              Accounts accounts, DeviceKeys keys) {
         /*
            Up from here is the device's measurements, a parameterised route — the
            parameter reaches the arrow in setParameter, where the URL hands it
@@ -70,7 +86,48 @@ public class DeviceSettingsView extends NavigationView
         */
         super("Device settings", DashboardView.class, "Measurements");
         this.settings = settings;
-        add(identifier, form);
+        this.access = access;
+        this.currentAccount = currentAccount;
+        this.ownership = ownership;
+        this.accounts = accounts;
+        this.keys = keys;
+        add(identifier, owner, form, ownerPanel);
+    }
+
+    /**
+     * The settings are the device's, so they are for those who may see it: an
+     * Open device's for anybody, as before, and a restricted one's for the
+     * accounts it admits. Anybody else is sent to the device's page, which says
+     * why. Until the browser has said who it is, a restricted device's form stays
+     * hidden.
+     */
+    private void decide(String clientId) {
+        Long signedIn = currentAccount.id().orElse(null);
+        boolean restricted = ownership.levelOf(deviceId).restricted();
+        if (restricted && clientId == null && signedIn == null) {
+            form.setVisible(false);
+            return;
+        }
+        if (!access.allowed(deviceId, new DeviceAccess.Viewer(clientId, signedIn))) {
+            getUI().ifPresent(ui -> ui.navigate(DashboardView.class, deviceId));
+            return;
+        }
+        form.setVisible(true);
+        ownerPanel.removeAll();
+        var ownerId = ownership.ownerOf(deviceId);
+        owner.setText(ownership.ownerNameOf(deviceId)
+                .map(name -> "Owned by " + name + (keys.isEncrypted(deviceId) ? " · encrypted" : ""))
+                .orElse(""));
+        if (ownerId.isPresent() && ownerId.get().equals(signedIn)) {
+            ownerPanel.add(new DeviceOwnerPanel(ownership, accounts, keys, signedIn, deviceId));
+        }
+    }
+
+    @Override
+    protected void onAttach(AttachEvent attachEvent) {
+        super.onAttach(attachEvent);
+        decide(null);
+        ClientId.resolve(attachEvent.getUI(), this::decide);
     }
 
     @Override

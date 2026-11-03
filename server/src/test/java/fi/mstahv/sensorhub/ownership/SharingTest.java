@@ -1,0 +1,221 @@
+package fi.mstahv.sensorhub.ownership;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
+
+import fi.mstahv.sensorhub.DatabaseTest;
+import fi.mstahv.sensorhub.TestDatabase;
+import fi.mstahv.sensorhub.account.Accounts;
+import fi.mstahv.sensorhub.account.OneTimeCodes;
+import fi.mstahv.sensorhub.keys.DeviceKeys;
+import fi.mstahv.sensorhub.keys.PacketOpener;
+import fi.mstahv.sensorhub.ownership.DeviceAccess.Answer;
+import fi.mstahv.sensorhub.ownership.DeviceAccess.Viewer;
+import fi.mstahv.sensorhub.protocol.SealedPacket;
+import fi.mstahv.sensorhub.store.AlertSubscriptionStore;
+import fi.mstahv.sensorhub.store.ClientDeviceStore;
+import fi.mstahv.sensorhub.store.MeasurementStore;
+
+/**
+ * Access levels, shares and handovers: who sees a device, and who decides.
+ */
+@DatabaseTest
+@Import({TestDatabase.class, Ownership.class, DeviceAccess.class, Accounts.class,
+        OneTimeCodes.class, DeviceKeys.class, PacketOpener.class, ClientDeviceStore.class,
+        AlertSubscriptionStore.class, MeasurementStore.class})
+class SharingTest {
+
+    private static final String DEVICE = "AB2C";
+    private static final byte[] BODY = {1, 'T', '1', ' ', ' ', 1, 1, 0x08, 0x66};
+
+    @Autowired
+    private Ownership ownership;
+
+    @Autowired
+    private DeviceAccess access;
+
+    @Autowired
+    private Accounts accounts;
+
+    @Autowired
+    private DeviceKeys keys;
+
+    @Autowired
+    private PacketOpener opener;
+
+    @Autowired
+    private ClientDeviceStore clientDevices;
+
+    private Long owner;
+    private Long friend;
+    private Long stranger;
+
+    @BeforeEach
+    void anOwnedEncryptedDevice() {
+        owner = accounts.reserve("owner").getId();
+        friend = accounts.reserve("friend").getId();
+        stranger = accounts.reserve("stranger").getId();
+        accounts.link(owner, "owner-browser");
+        accounts.link(friend, "friend-browser");
+        accounts.link(stranger, "stranger-browser");
+        ownership.take(DEVICE, owner);
+        byte[] key = keys.generate();
+        keys.expect(DEVICE, key);
+        byte[] packet = SealedPacket.seal(key, DEVICE, 1, 1, BODY);
+        opener.open(packet, packet.length, Instant.now());
+    }
+
+    @Test
+    void anOpenDeviceIsForAnybody() {
+        assertEquals(Answer.ALLOWED, access.check(DEVICE, Viewer.anonymous("anyone")));
+        assertTrue(access.mayNotify(DEVICE, "anyone"));
+    }
+
+    @Test
+    void aPlainDeviceCannotBeRestricted() {
+        ownership.take("PLAN", owner);
+
+        assertThrows(Ownership.NotEncrypted.class,
+                () -> ownership.setLevel(owner, "PLAN", AccessLevel.LIGHT));
+        assertEquals(AccessLevel.OPEN, ownership.levelOf("PLAN"));
+    }
+
+    @Test
+    void onlyTheOwnerChangesTheLevel() {
+        assertThrows(Ownership.OwnedByAnother.class,
+                () -> ownership.setLevel(stranger, DEVICE, AccessLevel.LIGHT));
+    }
+
+    @Test
+    void lightAdmitsTheOwnersBrowsersAndNobodyElse() {
+        ownership.setLevel(owner, DEVICE, AccessLevel.LIGHT);
+
+        assertEquals(Answer.ALLOWED, access.check(DEVICE, Viewer.anonymous("owner-browser")));
+        assertEquals(Answer.DENIED, access.check(DEVICE, Viewer.anonymous("stranger-browser")));
+        assertEquals(Answer.DENIED, access.check(DEVICE, Viewer.anonymous("unknown-browser")));
+        assertTrue(access.mayNotify(DEVICE, "owner-browser"));
+        assertFalse(access.mayNotify(DEVICE, "stranger-browser"));
+    }
+
+    @Test
+    void strongWantsAPasskeyInTheSession() {
+        ownership.setLevel(owner, DEVICE, AccessLevel.STRONG);
+
+        assertEquals(Answer.SIGN_IN, access.check(DEVICE, Viewer.anonymous("owner-browser")));
+        assertEquals(Answer.ALLOWED, access.check(DEVICE, new Viewer("owner-browser", owner)));
+        assertEquals(Answer.DENIED, access.check(DEVICE, new Viewer("stranger-browser", stranger)));
+        assertTrue(access.anonymousNotifications(DEVICE));
+    }
+
+    @Test
+    void raisingTheLevelTakesTheDeviceOffBrowsersItNoLongerAdmits() {
+        clientDevices.add("owner-browser", DEVICE);
+        clientDevices.add("stranger-browser", DEVICE);
+        clientDevices.add("unknown-browser", DEVICE);
+
+        assertEquals(2, ownership.browsersNotAdmitted(DEVICE), "said before it is done");
+        int removed = ownership.setLevel(owner, DEVICE, AccessLevel.LIGHT);
+
+        assertEquals(2, removed);
+        assertEquals(List.of("owner-browser"), clientDevices.clientsWith(DEVICE));
+    }
+
+    @Test
+    void anOfferByUsernameCountsOnlyOnceAccepted() {
+        ownership.setLevel(owner, DEVICE, AccessLevel.LIGHT);
+        ownership.offer(owner, DEVICE, "Friend");
+
+        assertEquals(Answer.DENIED, access.check(DEVICE, Viewer.anonymous("friend-browser")));
+        assertEquals(1, ownership.offersFor(friend).size());
+
+        ownership.acceptOffer(friend, DEVICE);
+
+        assertEquals(Answer.ALLOWED, access.check(DEVICE, Viewer.anonymous("friend-browser")));
+        assertEquals(Set.of(owner, friend), ownership.admittedAccounts(DEVICE));
+    }
+
+    @Test
+    void anOfferToANameThatDoesNotExistSaysNothingAndDoesNothing() {
+        ownership.offer(owner, DEVICE, "nobody-by-this-name");
+
+        assertTrue(ownership.sharesOf(owner, DEVICE).isEmpty());
+    }
+
+    @Test
+    void anInvitationCodeSharesWithWhoeverUsesItOnce() {
+        String code = ownership.invite(owner, DEVICE);
+
+        assertEquals(DEVICE, ownership.redeem(friend, code).orElseThrow().deviceId());
+        assertTrue(ownership.admittedAccounts(DEVICE).contains(friend));
+        assertTrue(ownership.redeem(stranger, code).isEmpty(), "works once");
+    }
+
+    @Test
+    void stoppingAShareTakesTheDeviceOffTheirBrowsers() {
+        ownership.setLevel(owner, DEVICE, AccessLevel.LIGHT);
+        ownership.redeem(friend, ownership.invite(owner, DEVICE));
+        clientDevices.add("friend-browser", DEVICE);
+
+        ownership.withdraw(owner, DEVICE, friend);
+
+        assertFalse(ownership.admittedAccounts(DEVICE).contains(friend));
+        assertTrue(clientDevices.clientsWith(DEVICE).isEmpty());
+    }
+
+    @Test
+    void aHandoverMovesOwnershipKeepsTheLevelAndEndsTheShares() {
+        ownership.setLevel(owner, DEVICE, AccessLevel.STRONG);
+        ownership.redeem(stranger, ownership.invite(owner, DEVICE));
+        String code = ownership.startHandover(owner, DEVICE);
+
+        var redeemed = ownership.redeem(friend, code).orElseThrow();
+
+        assertTrue(redeemed.nowOwner());
+        assertEquals(friend, ownership.ownerOf(DEVICE).orElseThrow());
+        assertEquals(AccessLevel.STRONG, ownership.levelOf(DEVICE), "never open in between");
+        assertEquals(Set.of(friend), ownership.admittedAccounts(DEVICE));
+        assertTrue(ownership.mayBuild(DEVICE, friend));
+        assertFalse(ownership.mayBuild(DEVICE, owner), "the previous owner can no longer rebuild");
+    }
+
+    @Test
+    void aCancelledHandoverCodeDoesNothing() {
+        String code = ownership.startHandover(owner, DEVICE);
+        ownership.cancelHandover(owner, DEVICE);
+
+        assertTrue(ownership.redeem(friend, code).isEmpty());
+        assertEquals(owner, ownership.ownerOf(DEVICE).orElseThrow());
+    }
+
+    @Test
+    void aNewHandoverCodeReplacesTheOldOne() {
+        String first = ownership.startHandover(owner, DEVICE);
+        ownership.startHandover(owner, DEVICE);
+
+        assertTrue(ownership.redeem(friend, first).isEmpty());
+    }
+
+    @Test
+    void releasingLeavesAnOpenUnownedPlainDevice() {
+        ownership.setLevel(owner, DEVICE, AccessLevel.STRONG);
+        ownership.redeem(friend, ownership.invite(owner, DEVICE));
+
+        assertTrue(ownership.release(DEVICE, "admin"));
+
+        assertTrue(ownership.ownerOf(DEVICE).isEmpty());
+        assertEquals(AccessLevel.OPEN, ownership.levelOf(DEVICE));
+        assertFalse(keys.isEncrypted(DEVICE));
+        assertTrue(ownership.mayBuild(DEVICE, stranger), "free for whoever builds next");
+    }
+}

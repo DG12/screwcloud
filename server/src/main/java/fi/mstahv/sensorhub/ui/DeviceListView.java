@@ -24,6 +24,7 @@ import jakarta.validation.constraints.NotBlank;
 import fi.mstahv.sensorhub.account.Accounts;
 import fi.mstahv.sensorhub.account.CurrentAccount;
 import fi.mstahv.sensorhub.alerts.ConnectionMonitor;
+import fi.mstahv.sensorhub.ownership.DeviceAccess;
 import fi.mstahv.sensorhub.alerts.WebPushService;
 import fi.mstahv.sensorhub.store.ClientActivityStore;
 import fi.mstahv.sensorhub.store.ClientDeviceStore;
@@ -64,6 +65,8 @@ public class DeviceListView extends VerticalLayout {
 
     private final NotificationSwitch notifications;
     private final AccountLink account;
+    private final DeviceAccess access;
+    private final CurrentAccount currentAccount;
     /*
        A plain element with a grid in the stylesheet, replacing a wrapping row.
        The difference shows at every width at once: grid's auto-fill decides how
@@ -92,7 +95,8 @@ public class DeviceListView extends VerticalLayout {
     public DeviceListView(MeasurementStore measurements, ClientDeviceStore clientDevices,
                           ClientActivityStore activity, DeviceSettingsStore deviceSettings,
                           WebPushService webPush, ConnectionMonitor connections,
-                          DeviceUpdates updates, Accounts accounts, CurrentAccount currentAccount) {
+                          DeviceUpdates updates, Accounts accounts, CurrentAccount currentAccount,
+                          DeviceAccess access) {
         this.measurements = measurements;
         this.clientDevices = clientDevices;
         this.activity = activity;
@@ -101,6 +105,8 @@ public class DeviceListView extends VerticalLayout {
         this.updates = updates;
         this.notifications = new NotificationSwitch(webPush, () -> clientId);
         this.account = new AccountLink(accounts, currentAccount);
+        this.access = access;
+        this.currentAccount = currentAccount;
         // The grid itself is in the stylesheet; see "The front page's device cards".
         deviceCards.addClassName("device-grid");
 
@@ -285,6 +291,7 @@ public class DeviceListView extends VerticalLayout {
         deviceCards.removeAll();
         var devices = clientDevices.devicesFor(clientId);
         emptyState.setVisible(devices.isEmpty());
+        var viewer = new DeviceAccess.Viewer(clientId, currentAccount.id().orElse(null));
         devices.forEach(deviceId -> deviceCards.add(new DeviceLinkCard(
                 deviceId,
                 deviceSettings.displayNameFor(deviceId),
@@ -301,6 +308,16 @@ public class DeviceListView extends VerticalLayout {
                 () -> {
                     clientDevices.remove(clientId, deviceId);
                     refresh();
-                })));
+                },
+                lockedReason(access.check(deviceId, viewer)))));
+    }
+
+    /** What a card says instead of readings it may not show; null when it may. */
+    static String lockedReason(DeviceAccess.Answer answer) {
+        return switch (answer) {
+            case ALLOWED -> null;
+            case SIGN_IN -> "Sign in with a passkey to see the readings";
+            case DENIED -> "Shown only to the accounts it is shared with";
+        };
     }
 }

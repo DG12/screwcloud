@@ -5,6 +5,8 @@ import java.time.Instant;
 import com.flowingcode.vaadin.addons.relativetime.RelativeTime;
 
 import com.vaadin.flow.component.AttachEvent;
+import com.vaadin.flow.component.html.Paragraph;
+import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.badge.Badge;
 import com.vaadin.flow.component.badge.BadgeVariant;
 import com.vaadin.flow.component.dependency.StyleSheet;
@@ -31,6 +33,8 @@ import org.vaadin.firitin.layouts.Column;
 import org.vaadin.firitin.layouts.NavigationView;
 
 import fi.mstahv.sensorhub.alerts.ConnectionMonitor;
+import fi.mstahv.sensorhub.ownership.DeviceAccess;
+import fi.mstahv.sensorhub.account.CurrentAccount;
 import fi.mstahv.sensorhub.alerts.DeviceActivity;
 import fi.mstahv.sensorhub.alerts.Elapsed;
 import fi.mstahv.sensorhub.alerts.WebPushService;
@@ -49,8 +53,10 @@ import fi.mstahv.sensorhub.updates.DeviceUpdates;
  * example {@code /device/LAHT}, which makes the view linkable and bookmarkable.
  *
  * <p>The view does not check whether the device belongs to the caller's list:
- * knowing the address is enough. That is a deliberate choice — the device list is
- * a convenience, not access control.
+ * the device list is a convenience, not access control. For an Open device —
+ * every device, until its owner chooses otherwise — knowing the address is
+ * enough. A device at Light or Strong asks {@link DeviceAccess} first, and shows
+ * nothing it has sent to a viewer who is not admitted.
  *
  * <p>Updates are pushed. The view subscribes to {@link DeviceUpdates} for the
  * device it is showing, and is woken when a packet for it arrives — and once a
@@ -75,6 +81,12 @@ public class DashboardView extends NavigationView
     private final SettingsButton deviceSettingsButton = new SettingsButton();
     private final IgnoredSensorsPanel ignoredSensors;
     private final SecondaryText deviceStatus = new SecondaryText();
+    private final Locked locked = new Locked();
+    private final DeviceAccess access;
+    private final CurrentAccount currentAccount;
+
+    /** This browser's token, or null until the browser has answered. */
+    private String clientId;
     private final OfflineBadge offline = new OfflineBadge();
     private final Span emptyState = new Span();
 
@@ -89,7 +101,8 @@ public class DashboardView extends NavigationView
                          DeviceSettingsStore deviceSettings, ClientActivityStore activity,
                          AlertSubscriptionStore alerts, HeatSumCounterStore heatSums,
                          WebPushService webPush, ConnectionMonitor connections,
-                         DeviceUpdates updates) {
+                         DeviceUpdates updates, DeviceAccess access,
+                         CurrentAccount currentAccount) {
         /*
            The arrow carries "Devices" as its accessible name rather than as
            text: the destination has to be said, but not shown.
@@ -100,6 +113,8 @@ public class DashboardView extends NavigationView
         this.activity = activity;
         this.connections = connections;
         this.updates = updates;
+        this.access = access;
+        this.currentAccount = currentAccount;
         /*
            Ignoring or restoring a sensor changes which cards exist without any
            packet arriving, so it resets the "has the packet changed" gate and
@@ -121,7 +136,7 @@ public class DashboardView extends NavigationView
            line it never found a place that read as anything but pasted in. The
            name in the header is what this view carries of the device's face.
         */
-        add(deviceStatus, offline, emptyState, cards, ignoredSensors);
+        add(locked, deviceStatus, offline, emptyState, cards, ignoredSensors);
     }
 
     /*
@@ -234,6 +249,9 @@ public class DashboardView extends NavigationView
             // The visit on the record; see DeviceListView.
             activity.seen(resolved);
             cards.setClientId(resolved);
+            clientId = resolved;
+            // A restricted device waits for this: the browser is part of who is asking.
+            refresh();
         });
     }
 
@@ -269,6 +287,10 @@ public class DashboardView extends NavigationView
             return;
         }
 
+        if (!admitted()) {
+            return;
+        }
+
         store.findLatest(deviceId).ifPresentOrElse(device -> {
             emptyState.setVisible(false);
             showStatus(device);
@@ -292,6 +314,67 @@ public class DashboardView extends NavigationView
             cards.clear();
             renderedReceivedAt = null;
         });
+    }
+
+    /**
+     * Whether this viewer may see the device, showing the reason when not.
+     *
+     * <p>Until the browser has said who it is, a restricted device shows nothing
+     * at all — not even "no" — because the answer may well be yes. An Open device
+     * does not wait: the browser cannot change anything about it.
+     */
+    private boolean admitted() {
+        DeviceAccess.Answer answer = clientId == null && currentAccount.id().isEmpty()
+                ? (access.check(deviceId, DeviceAccess.Viewer.anonymous(null))
+                        == DeviceAccess.Answer.ALLOWED ? DeviceAccess.Answer.ALLOWED : null)
+                : access.check(deviceId, new DeviceAccess.Viewer(clientId,
+                        currentAccount.id().orElse(null)));
+        boolean allowed = answer == DeviceAccess.Answer.ALLOWED;
+        deviceSettingsButton.setVisible(allowed);
+        locked.show(answer, deviceId);
+        if (!allowed) {
+            emptyState.setVisible(false);
+            deviceStatus.removeAll();
+            offline.hide();
+            cards.clear();
+            renderedReceivedAt = null;
+        }
+        return allowed;
+    }
+
+    /**
+     * What a viewer the device does not admit sees: why, and — when signing in
+     * could change it — the way to do that and come straight back.
+     */
+    private static class Locked extends Section {
+
+        private final Paragraph reason = new Paragraph();
+        private final Anchor signIn = new Anchor();
+
+        Locked() {
+            signIn.setText("Sign in");
+            add(reason, signIn);
+            setVisible(false);
+        }
+
+        /** null: not known yet. */
+        void show(DeviceAccess.Answer answer, String deviceId) {
+            setVisible(answer != DeviceAccess.Answer.ALLOWED);
+            if (answer == null) {
+                reason.setText("Checking who may see this device…");
+                signIn.setVisible(false);
+                return;
+            }
+            switch (answer) {
+                case SIGN_IN -> reason.setText("This device shows its readings only after signing "
+                        + "in with a passkey.");
+                case DENIED -> reason.setText("This device is shown only to the accounts it is "
+                        + "shared with. If one of them is yours, sign in.");
+                default -> { }
+            }
+            signIn.setHref(SignInView.returningTo("device/" + deviceId));
+            signIn.setVisible(true);
+        }
     }
 
     /**

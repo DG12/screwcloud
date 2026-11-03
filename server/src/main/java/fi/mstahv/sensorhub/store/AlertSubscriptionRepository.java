@@ -20,4 +20,9 @@ interface AlertSubscriptionRepository extends JpaRepository<AlertSubscription, L
 
     @Transactional
     void deleteByDeviceId(String deviceId);
+
+    /* A browser that has lost access to a device. */
+
+    @Transactional
+    void deleteByClientIdAndDeviceId(String clientId, String deviceId);
 }

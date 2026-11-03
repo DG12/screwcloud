@@ -14,6 +14,7 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
+import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
 import com.vaadin.flow.router.PageTitle;
@@ -33,6 +34,7 @@ import fi.mstahv.sensorhub.account.OneTimeCode;
 import fi.mstahv.sensorhub.account.OneTimeCodes;
 import fi.mstahv.sensorhub.account.UserAccount;
 import fi.mstahv.sensorhub.account.WebAuthnJs;
+import fi.mstahv.sensorhub.ownership.DeviceGrant;
 import fi.mstahv.sensorhub.ownership.Ownership;
 import fi.mstahv.sensorhub.store.DeviceSettingsStore;
 
@@ -63,6 +65,7 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
     private final Passkeys passkeys = new Passkeys();
     private final Browsers browsers = new Browsers();
     private final Devices devices = new Devices();
+    private final SharedWithYou shared = new SharedWithYou();
 
     private UserAccount account;
     private String clientId;
@@ -75,7 +78,7 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
         this.ownership = ownership;
         this.deviceSettings = deviceSettings;
         Button signOut = new Button("Sign out", click -> currentAccount.signOut());
-        add(new Paragraph(signedInAs), devices, passkeys, browsers, signOut);
+        add(new Paragraph(signedInAs), devices, shared, passkeys, browsers, signOut);
     }
 
     /**
@@ -90,6 +93,10 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
             signedInAs.setText("Signed in as " + signedIn.getUsername());
             passkeys.refresh();
             devices.refresh();
+            shared.refresh();
+            if (currentAccount.isAdministrator()) {
+                signedInAs.add(new Span(" · "), new RouterLink("Administration", AdminView.class));
+            }
         }, () -> event.forwardTo(SignInView.class));
     }
 
@@ -238,7 +245,9 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
                         new RouterLink(deviceSettings.displayNameFor(device.getDeviceId()),
                                 DashboardView.class, device.getDeviceId()),
                         new SecondaryText(device.getDeviceId() + " · "
-                                + device.getAccessLevel().caption())));
+                                + device.getAccessLevel().caption()),
+                        new RouterLink("Access and sharing", DeviceSettingsView.class,
+                                device.getDeviceId())));
             }
             var unclaimed = ownership.claimable(account.getId());
             if (!unclaimed.isEmpty()) {
@@ -257,6 +266,90 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
                         new Span(deviceSettings.displayNameFor(deviceId)),
                         new SecondaryText(deviceId), claim));
             }
+        }
+    }
+
+    /**
+     * Devices other accounts share with this one: offers to accept or decline,
+     * shares to leave, and the field for an invitation or a handover code.
+     *
+     * <p>Accepting happens here, in a session signed in with a passkey, which is
+     * the once that the Light level asks for.
+     */
+    private class SharedWithYou extends Section {
+
+        private final Column offers = new Column();
+        private final Column accepted = new Column();
+        private final TextField code = new TextField("Have a code?");
+
+        SharedWithYou() {
+            code.setWidth("14rem");
+            code.setHelperText("An invitation to a device, or a handover");
+            Button use = new Button("Use the code", click -> redeem());
+            add(new SectionHeading("Shared with you"), offers, accepted,
+                    new HorizontalLayout(FlexComponent.Alignment.BASELINE, code, use));
+        }
+
+        void refresh() {
+            offers.removeAll();
+            accepted.removeAll();
+            for (DeviceGrant offer : ownership.offersFor(account.getId())) {
+                String deviceId = offer.getDeviceId();
+                String from = ownership.ownerNameOf(deviceId).orElse("?");
+                Button accept = new Button("Accept", click -> {
+                    ownership.acceptOffer(account.getId(), deviceId);
+                    Notification.show(deviceId + " is shared with you");
+                    refresh();
+                });
+                accept.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SMALL);
+                Button decline = new Button("Decline", click -> {
+                    ownership.leave(account.getId(), deviceId);
+                    refresh();
+                });
+                decline.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL);
+                offers.add(new HorizontalLayout(FlexComponent.Alignment.BASELINE,
+                        new Span(from + " offers " + deviceSettings.displayNameFor(deviceId)),
+                        accept, decline));
+            }
+            for (DeviceGrant share : ownership.sharedWith(account.getId())) {
+                String deviceId = share.getDeviceId();
+                Button leave = new Button("Leave", click -> {
+                    ownership.leave(account.getId(), deviceId);
+                    refresh();
+                });
+                leave.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL);
+                accepted.add(new HorizontalLayout(FlexComponent.Alignment.BASELINE,
+                        new RouterLink(deviceSettings.displayNameFor(deviceId), DashboardView.class,
+                                deviceId),
+                        new SecondaryText("from " + ownership.ownerNameOf(deviceId).orElse("?")),
+                        leave));
+            }
+            if (offers.getComponentCount() == 0 && accepted.getComponentCount() == 0) {
+                offers.add(new SecondaryText("Nothing yet."));
+            }
+        }
+
+        private void redeem() {
+            ownership.redeem(account.getId(), code.getValue()).ifPresentOrElse(redeemed -> {
+                code.clear();
+                code.setInvalid(false);
+                if (redeemed.nowOwner()) {
+                    /*
+                       The previous owner downloaded a firmware image with the
+                       current key in it. A rebuild issues a new one.
+                    */
+                    Notification.show(redeemed.deviceId() + " is yours now. Build its firmware "
+                            + "again with encryption to give it a key the previous owner never had.",
+                            10000, Notification.Position.MIDDLE);
+                } else {
+                    Notification.show(redeemed.deviceId() + " is shared with you");
+                }
+                devices.refresh();
+                refresh();
+            }, () -> {
+                code.setInvalid(true);
+                code.setErrorMessage("That code does not work. It may have been used or expired.");
+            });
         }
     }
 

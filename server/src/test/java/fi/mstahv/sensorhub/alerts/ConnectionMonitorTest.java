@@ -68,7 +68,7 @@ class ConnectionMonitorTest {
 
         sweep();
 
-        verify(webPush, never()).send(any(), anyString(), anyString());
+        verify(webPush, never()).sendAbout(anyString(), any(), anyString(), anyString());
     }
 
     @Test
@@ -80,7 +80,7 @@ class ConnectionMonitorTest {
         sweep();
 
         // Three sweeps, one notification: the outage has not changed.
-        verify(webPush, times(1)).send(any(), anyString(), anyString());
+        verify(webPush, times(1)).sendAbout(anyString(), any(), anyString(), anyString());
     }
 
     @Test
@@ -91,7 +91,7 @@ class ConnectionMonitorTest {
 
         ArgumentCaptor<String> title = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(webPush).send(any(), title.capture(), body.capture());
+        verify(webPush).sendAbout(anyString(), any(), title.capture(), body.capture());
         assertEquals("LAHT is not reporting", title.getValue());
         assertTrue(body.getValue().contains("32 min"), body.getValue());
         assertTrue(body.getValue().contains("expected every 5 min"), body.getValue());
@@ -109,9 +109,9 @@ class ConnectionMonitorTest {
         reportingUntil(clock.now);
         sweep();
 
-        verify(webPush, times(2)).send(any(), anyString(), anyString());
+        verify(webPush, times(2)).sendAbout(anyString(), any(), anyString(), anyString());
         ArgumentCaptor<String> title = ArgumentCaptor.forClass(String.class);
-        verify(webPush, times(2)).send(any(), title.capture(), anyString());
+        verify(webPush, times(2)).sendAbout(anyString(), any(), title.capture(), anyString());
         assertEquals("LAHT is reporting again", title.getAllValues().get(1));
     }
 
@@ -129,7 +129,7 @@ class ConnectionMonitorTest {
         sweep();
 
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(webPush, times(2)).send(any(), anyString(), body.capture());
+        verify(webPush, times(2)).sendAbout(anyString(), any(), anyString(), body.capture());
         assertTrue(body.getAllValues().get(1).contains("40 min"),
                 "Expected the full 40 minutes, got: " + body.getAllValues().get(1));
     }
@@ -141,7 +141,7 @@ class ConnectionMonitorTest {
         sweep();
         sweep();
 
-        verify(webPush, never()).send(any(), anyString(), anyString());
+        verify(webPush, never()).sendAbout(anyString(), any(), anyString(), anyString());
     }
 
     @Test
@@ -151,7 +151,7 @@ class ConnectionMonitorTest {
 
         sweep();
 
-        verify(webPush, never()).send(any(), anyString(), anyString());
+        verify(webPush, never()).sendAbout(anyString(), any(), anyString(), anyString());
         // The store is not even asked about a device nobody watches.
         verify(measurements, never()).recentArrivals(eq(DEVICE), anyInt());
     }
@@ -163,7 +163,7 @@ class ConnectionMonitorTest {
 
         sweep();
 
-        verify(webPush, never()).send(any(), anyString(), anyString());
+        verify(webPush, never()).sendAbout(anyString(), any(), anyString(), anyString());
     }
 
     /*

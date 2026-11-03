@@ -151,7 +151,7 @@ public class HeatSumAlerts {
     private void notify(HeatSumCounter counter, String title, String body) {
         clientDevices.clientsWith(counter.getDeviceId()).stream()
                 .flatMap(clientId -> subscriptions.pushSubscriptionsFor(clientId).stream())
-                .forEach(recipient -> webPush.send(recipient, title, body));
+                .forEach(recipient -> webPush.sendAbout(counter.getDeviceId(), recipient, title, body));
     }
 
     private static String format(double degreeDays) {

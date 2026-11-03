@@ -24,7 +24,9 @@ import fi.mstahv.sensorhub.store.MeasurementStore;
  */
 @DatabaseTest
 @Import({TestDatabase.class, Ownership.class, Accounts.class, OneTimeCodes.class,
-        DeviceIdSuggester.class, MeasurementStore.class})
+        DeviceIdSuggester.class, MeasurementStore.class, fi.mstahv.sensorhub.keys.DeviceKeys.class,
+        fi.mstahv.sensorhub.store.ClientDeviceStore.class,
+        fi.mstahv.sensorhub.store.AlertSubscriptionStore.class})
 class OwnershipTest {
 
     @Autowired

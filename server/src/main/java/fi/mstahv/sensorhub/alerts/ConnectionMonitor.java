@@ -155,7 +155,7 @@ public class ConnectionMonitor {
                 .orElse("");
         log.info("{} has gone silent: nothing for {}{}",
                 deviceId, Elapsed.approximate(activity.sinceLast()), expected);
-        notify(watchers,
+        notify(deviceId, watchers,
                 deviceId + " is not reporting",
                 "Nothing for %s%s. Check the power and the network."
                         .formatted(Elapsed.approximate(activity.sinceLast()), expected));
@@ -164,14 +164,14 @@ public class ConnectionMonitor {
     private void announceRecovery(String deviceId, Instant lastSeenBefore, List<String> watchers) {
         Duration outage = Duration.between(lastSeenBefore, clock.instant());
         log.info("{} is reporting again after {}", deviceId, Elapsed.approximate(outage));
-        notify(watchers,
+        notify(deviceId, watchers,
                 deviceId + " is reporting again",
                 "Back after about " + Elapsed.approximate(outage) + ".");
     }
 
-    private void notify(List<String> clientIds, String title, String body) {
+    private void notify(String deviceId, List<String> clientIds, String title, String body) {
         clientIds.stream()
                 .flatMap(clientId -> subscriptions.pushSubscriptionsFor(clientId).stream())
-                .forEach(subscription -> webPush.send(subscription, title, body));
+                .forEach(subscription -> webPush.sendAbout(deviceId, subscription, title, body));
     }
 }
