@@ -1,10 +1,27 @@
 # Optional sign-in with passkeys, device ownership and access levels
 
-> **Plan, not built.** Written 2026-11. Companion to `packet-encryption.md`,
-> and to be built together with it: that plan proves where a packet came from;
-> this one decides who owns a device, who may rebuild it and who may see what
-> it sends. Neither is implemented. The first section restates the
-> requirements as understood, to be checked before anything else is read.
+> **Built, 2026-11**, together with `packet-encryption.md`. What follows is the
+> plan as it stood before; where the build differs from it:
+>
+> - **The access level lives in `device_owner`**, not in `device_settings`: only
+>   an owned device can be above Open, and a level with no owner to change it
+>   would be a setting nobody could reach.
+> - **Ownership survives the retention sweep.** A device silent for a year loses
+>   its readings and settings as before, but not its owner, shares or keys: they
+>   belong to an account, accounts are never removed, and an ID freed by age
+>   would be one a stranger could take. A browser forgotten by the sweep leaves
+>   its account with it.
+> - **Codes:** a browser link is 8 characters for 10 minutes; an invitation 10
+>   characters for 7 days (the plan left this open); a handover 10 characters for
+>   a day. Only their SHA-256 is stored.
+> - **Signing up** reserves the account row before the passkey is created,
+>   because Spring Security asks for it by name in between. A sign-up abandoned
+>   there gives its name back after an hour. Such a session is authenticated but
+>   not signed in: only a session that carries the passkey mark counts.
+> - **A restricted device's settings** (name, picture) are for the accounts it
+>   admits; anybody else is sent to its page, which says why.
+> - **The administrator's page** is `/admin`, for accounts named in
+>   `sensorhub.admin.usernames`.
 
 ## The requirements as understood
 

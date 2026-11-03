@@ -1,9 +1,26 @@
 # Encrypted and authenticated packets (protocol v3)
 
-> **Plan, not built.** Written 2026-11 against protocol version 2. Nothing here
-> is implemented yet. It is to be built together with `user-authentication.md`:
-> an encrypted device belongs to an account, and only a signed-in owner may
-> build one.
+> **Built, 2026-11**, together with `user-authentication.md`. What follows is the
+> plan as it stood before; where the build differs from it:
+>
+> - **AES-128-GCM, not ChaCha20-Poly1305.** The plan allowed either. GCM is in
+>   the JDK, in the ESP32's mbedTLS and in arduino-pico's BearSSL without adding
+>   anything, and its 16-byte key matches the plan; ChaCha20 takes 32. The
+>   packet layout and the 18 extra bytes are as planned.
+> - **The key is stored when the build succeeds**, not when it is asked for, and
+>   so is the ownership an encrypted build takes. A failed build changes nothing,
+>   and two accounts racing for one free ID cannot both win: the later finish is
+>   told the ID was taken meanwhile.
+> - **A self-test.** `Sealing.h` carries a test vector computed by the JDK. Each
+>   device seals it at boot and sends nothing if the result differs;
+>   `SealingSyncTest` checks the same vector against the server. The Pico's
+>   BearSSL path was also compiled for a PC and run: its packet is opened in
+>   `SealedPacketTest`. The ESP32's mbedTLS path compiles for the S3 and the C3
+>   but has not been run on a chip — the self-test is what would catch it.
+> - **The transport's send length is 16 bits now.** A sealed packet can pass
+>   255 bytes, which the Pico's `Transport::send` could not take.
+> - **When the epoch runs out** (65 536 cold starts) the device stops sending, as
+>   planned; when the sequence wraps, the epoch moves on.
 
 ## Why
 

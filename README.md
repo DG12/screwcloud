@@ -157,10 +157,13 @@ The default `SERVER_HOST` points at the public demo server **r.pakast.in**
 (77.42.75.251, UDP 5555). You are welcome to use it for trying things out.
 
 **It comes with no guarantees.** It may be down, and the database may be wiped
-at any time without warning. There is no authentication either: anyone who knows
-your `DEVICE_ID` can see your readings, and anyone can send readings claiming to
-be your device. For anything you care about, run your own server — a Spring Boot
-jar and a PostgreSQL, see [Server](#server).
+at any time without warning. A device built as it ships sends plain packets:
+anyone who knows your `DEVICE_ID` can see its readings, and anyone can send
+readings claiming to be it. A device built on the server's firmware page with
+*Encrypt and sign transmissions* — which needs an [account](#accounts-passkeys-and-access-levels)
+— seals its packets instead, and its owner can restrict who sees them. For
+anything you care about, run your own server — a Spring Boot jar and a
+PostgreSQL, see [Server](#server).
 
 ### What is optional and how
 
@@ -1063,6 +1066,39 @@ worked through and this one chosen.
 version 1 and is none the wiser; the server decodes both, and the version byte
 being the first thing read is what makes that possible. That was the whole point
 of having it.
+
+#### Version 3: sealed
+
+A device built encrypted on the server's firmware page sends version 2's body
+sealed with AES-128-GCM under a key of its own:
+
+```
+0      version   uint8 = 3            clear, and authenticated
+1..4   deviceId  4 x ASCII            as associated data
+5..6   epoch     uint16
+7..8   sequence  uint16
+9..    sealed:   count + version 2's sensor records, unchanged
+end    tag, 16 bytes
+```
+
+**Eighteen bytes more than version 2**, the epoch and the tag: the ciphertext is
+as long as the plaintext, so hiding the readings costs nothing beyond proving
+where they came from. Three sensors go from 0.60 MB to about 0.75 MB a month in
+the table below. The nonce is the header's bytes 1 to 8 and four zeros, so
+nothing is sent for it.
+
+**Every build gets a new key**, and the server holds it in a pending slot until
+the new firmware's first packet opens with it; the old firmware's packets stop
+counting from that moment. The epoch is kept in flash and moves on at every cold
+start, so a sequence number that restarts from zero never repeats a nonce. The
+server drops a packet that is not newer than the last one it accepted, and once a
+device seals it refuses plain packets under its identifier — rebuilding it
+without encryption is how a device goes back.
+
+`Sealing.h` carries a test vector each device checks at boot, refusing to send if
+its crypto library disagrees; `SealingSyncTest` checks the same vector against
+the server. [packet-encryption.md](packet-encryption.md) has the reasoning,
+including the alternatives (HMAC, DTLS, signatures) and what they would cost.
 
 With three plain sensors the packet is 41 bytes. **There is no point optimising
 below that:** the IP and UDP headers already take 28 bytes, so halving the
@@ -2301,6 +2337,42 @@ lowering it does not, since the old one was already announced.
 
 Counters are evaluated when a packet arrives, not on a timer. Unlike a silent
 device, a counter cannot cross its target while nothing is happening.
+
+#### Accounts, passkeys and access levels
+
+**Optional.** Everything above works without an account, as it always has. An
+account is a username and passkeys — no password, no email address — and exists
+for three things: owning encrypted devices, sharing them, and seeing devices
+others share. See [user-authentication.md](user-authentication.md).
+
+- **Signing in** is on the front page under *Your settings*. Another browser joins
+  an account with a short one-time code from the account page, without a passkey
+  of its own.
+- **An encrypted build makes the device the account's.** From then on only its
+  owner can build for that ID, from any browser they sign in on — to update it, or
+  to flash a replacement board under the same ID. A device built from your
+  browsers before you had an account can be claimed on the account page.
+- **Access levels**, in the device's settings, for an encrypted device:
+  *Open* (the ID is enough, as before), *Light* (the browsers of your account and
+  of the accounts you share it with) and *Strong* (as Light, and only after
+  signing in with a passkey; its notifications say nothing about which device).
+- **Sharing** is by an invitation code or by username — an offer that waits until
+  the recipient accepts it signed in. **Handing a device over** is a code that is
+  good for a day.
+
+Passkeys belong to a host name, so a server needs to be told the one people open:
+
+```bash
+WEBAUTHN_RP_ID=sensors.example.com \
+WEBAUTHN_ORIGINS=https://sensors.example.com \
+ADMIN_USERNAMES=matti java -jar sensor-hub.jar
+```
+
+Browsers allow passkeys only over https, with `localhost` as the exception, which
+is why the defaults work in development and nowhere else. `ADMIN_USERNAMES` names
+the accounts that may release a device whose owner has lost every passkey — kept
+in the configuration so that becoming an administrator takes access to the
+server, not an account that already is one.
 
 #### Push notifications
 
