@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -13,6 +14,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+
+import fi.mstahv.sensorhub.account.AccountClientRepository;
 
 /**
  * Forgets what nobody has touched in a year: the nightly janitor that keeps
@@ -68,6 +71,7 @@ public class RetentionSweep {
     private final AlertSubscriptionRepository alertSubscriptions;
     private final PushSubscriptionRepository pushSubscriptions;
     private final ClientActivityRepository clientActivity;
+    private final AccountClientRepository accountClients;
     private final Clock clock;
 
     private final Duration sampleRetention;
@@ -83,11 +87,12 @@ public class RetentionSweep {
                    AlertSubscriptionRepository alertSubscriptions,
                    PushSubscriptionRepository pushSubscriptions,
                    ClientActivityRepository clientActivity,
+                   AccountClientRepository accountClients,
                    @Value("${sensorhub.retention.samples:365d}") Duration sampleRetention,
                    @Value("${sensorhub.retention.devices:365d}") Duration deviceRetention,
                    @Value("${sensorhub.retention.clients:365d}") Duration clientRetention) {
         this(samples, sensorSettings, deviceSettings, heatSums, clientDevices,
-                alertSubscriptions, pushSubscriptions, clientActivity,
+                alertSubscriptions, pushSubscriptions, clientActivity, accountClients,
                 sampleRetention, deviceRetention, clientRetention, Clock.systemUTC());
     }
 
@@ -99,6 +104,7 @@ public class RetentionSweep {
                    AlertSubscriptionRepository alertSubscriptions,
                    PushSubscriptionRepository pushSubscriptions,
                    ClientActivityRepository clientActivity,
+                   AccountClientRepository accountClients,
                    Duration sampleRetention, Duration deviceRetention,
                    Duration clientRetention, Clock clock) {
         this.samples = samples;
@@ -109,6 +115,7 @@ public class RetentionSweep {
         this.alertSubscriptions = alertSubscriptions;
         this.pushSubscriptions = pushSubscriptions;
         this.clientActivity = clientActivity;
+        this.accountClients = accountClients;
         this.sampleRetention = sampleRetention;
         this.deviceRetention = deviceRetention;
         this.clientRetention = clientRetention;
@@ -135,6 +142,8 @@ public class RetentionSweep {
             alertSubscriptions.deleteByClientId(clientId);
             pushSubscriptions.deleteByClientId(clientId);
             clientActivity.deleteByClientId(clientId);
+            // The browser's place in an account goes with it; the account stays.
+            accountClients.deleteByClientIdIn(List.of(clientId));
             log.info("Retention: forgot client last seen {}", stale.getLastSeen());
         }
     }
@@ -172,6 +181,12 @@ public class RetentionSweep {
             heatSums.deleteByDeviceId(deviceId);
             alertSubscriptions.deleteByDeviceId(deviceId);
             clientDevices.deleteByDeviceId(deviceId);
+            /*
+               Not its owner, its shares or its keys. Those belong to an account,
+               and accounts are never removed by age: a device that spent a year
+               in a drawer is still its owner's, and an identifier that became
+               free here would be one a stranger could build for and take.
+            */
             log.info("Retention: removed device {} and everything it owned", deviceId);
         }
     }

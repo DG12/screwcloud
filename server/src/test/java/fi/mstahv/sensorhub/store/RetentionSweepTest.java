@@ -47,13 +47,15 @@ class RetentionSweepTest {
     private PushSubscriptionRepository pushSubscriptions;
     @Autowired
     private ClientActivityRepository clientActivity;
+    @Autowired
+    private fi.mstahv.sensorhub.account.AccountClientRepository accountClients;
 
     private RetentionSweep sweep;
 
     @BeforeEach
     void buildSweep() {
         sweep = new RetentionSweep(samples, sensorSettings, deviceSettings, heatSums,
-                clientDevices, alertSubscriptions, pushSubscriptions, clientActivity,
+                clientDevices, alertSubscriptions, pushSubscriptions, clientActivity, accountClients,
                 YEAR, YEAR, YEAR, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

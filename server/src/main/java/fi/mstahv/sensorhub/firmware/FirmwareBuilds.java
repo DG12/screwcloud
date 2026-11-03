@@ -29,6 +29,8 @@ import jakarta.validation.Valid;
 
 import org.springframework.validation.annotation.Validated;
 
+import fi.mstahv.sensorhub.ownership.Ownership;
+
 /**
  * Builds firmware, one at a time.
  *
@@ -72,6 +74,7 @@ public class FirmwareBuilds {
     private final ArduinoCli arduinoCli;
     private final SketchSource source;
     private final DeviceIdSuggester deviceIds;
+    private final Ownership ownership;
     private final Path workDir;
     private final Path buildCache;
     private final Path sketchRoot;
@@ -83,6 +86,7 @@ public class FirmwareBuilds {
     private final Map<String, BuildJob> jobs = new ConcurrentHashMap<>();
 
     FirmwareBuilds(ArduinoCli arduinoCli, SketchSource source, DeviceIdSuggester deviceIds,
+                   Ownership ownership,
                    @Value("${sensorhub.firmware.work-dir:${user.home}/screwcloud-builds}") Path workDir,
                    @Value("${sensorhub.firmware.queue-limit:5}") int queueLimit,
                    @Value("${sensorhub.firmware.timeout:5m}") Duration timeout,
@@ -90,6 +94,7 @@ public class FirmwareBuilds {
         this.arduinoCli = arduinoCli;
         this.source = source;
         this.deviceIds = deviceIds;
+        this.ownership = ownership;
         this.workDir = workDir;
         /*
            All three are shared between builds and reused, which is what makes a
@@ -127,11 +132,19 @@ public class FirmwareBuilds {
      *
      * @param requestedBy the browser token asking, recorded with the reservation
      *        so that an account can later claim the device; null if not yet known
+     * @param accountId the signed-in account asking, or null for an anonymous
+     *        visitor
+     * @throws Ownership.OwnedByAnother when the identifier belongs to another
+     *         account: only its owner may build for it, which is what stops a
+     *         stranger from replacing an owned device's firmware
      * @throws RejectedExecutionException when the queue is full, which is a
      *         normal condition and deserves its own answer rather than an error
      * @throws IllegalStateException when this server has no toolchain for the board
      */
-    public BuildJob submit(@Valid FirmwareRequest request, String requestedBy) {
+    public BuildJob submit(@Valid FirmwareRequest request, String requestedBy, Long accountId) {
+        if (!ownership.mayBuild(request.deviceId(), accountId)) {
+            throw new Ownership.OwnedByAnother(request.deviceId());
+        }
         if (!arduinoCli.isAvailable(request.board())) {
             throw new IllegalStateException(
                     "This server cannot build firmware for the " + request.board().caption());

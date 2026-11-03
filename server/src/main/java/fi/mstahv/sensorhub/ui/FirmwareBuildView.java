@@ -27,12 +27,14 @@ import com.vaadin.flow.theme.aura.Aura;
 import org.vaadin.firitin.form.BeanValidationForm;
 import org.vaadin.firitin.layouts.NavigationView;
 
+import fi.mstahv.sensorhub.account.CurrentAccount;
 import fi.mstahv.sensorhub.firmware.Board;
 import fi.mstahv.sensorhub.firmware.BuildJob;
 import fi.mstahv.sensorhub.firmware.DeviceIdSuggester;
 import fi.mstahv.sensorhub.firmware.FirmwareBuilds;
 import fi.mstahv.sensorhub.firmware.FirmwareRequest;
 import fi.mstahv.sensorhub.firmware.FirmwareTransport;
+import fi.mstahv.sensorhub.ownership.Ownership;
 import fi.mstahv.sensorhub.store.ClientDeviceStore;
 import fi.mstahv.sensorhub.store.DeviceSettingsStore;
 import fi.mstahv.sensorhub.validation.DeviceId;
@@ -78,6 +80,7 @@ public class FirmwareBuildView extends NavigationView {
     private final DeviceIdSuggester deviceIds;
     private final ClientDeviceStore clientDevices;
     private final DeviceSettingsStore deviceSettings;
+    private final CurrentAccount currentAccount;
 
     /** This browser's token, or null until the browser has answered. */
     private String clientId;
@@ -87,7 +90,8 @@ public class FirmwareBuildView extends NavigationView {
     private BuildJob job;
 
     public FirmwareBuildView(FirmwareBuilds builds, DeviceIdSuggester deviceIds,
-                             ClientDeviceStore clientDevices, DeviceSettingsStore deviceSettings) {
+                             ClientDeviceStore clientDevices, DeviceSettingsStore deviceSettings,
+                             CurrentAccount currentAccount) {
         /*
            The arrow carries "Devices" as its accessible name rather than as
            text: the destination has to be said, but not shown. The same wording
@@ -98,6 +102,7 @@ public class FirmwareBuildView extends NavigationView {
         this.deviceIds = deviceIds;
         this.clientDevices = clientDevices;
         this.deviceSettings = deviceSettings;
+        this.currentAccount = currentAccount;
 
         if (!builds.isAvailable()) {
             add(new Unavailable());
@@ -285,7 +290,16 @@ public class FirmwareBuildView extends NavigationView {
             */
             boolean existing = deviceIds.isTaken(request.deviceId());
             try {
-                show(builds.submit(request, clientId), existing);
+                show(builds.submit(request, clientId, currentAccount.id().orElse(null)), existing);
+            } catch (Ownership.OwnedByAnother taken) {
+                /*
+                   The one refusal, and only for an owned identifier: building
+                   for it would hand a stranger the device. Said on the field,
+                   with the way out for the owner who is simply not signed in.
+                */
+                deviceId.setInvalid(true);
+                deviceId.setErrorMessage("This ID belongs to an account. Its owner can build "
+                        + "for it after signing in; anyone else needs an ID of their own.");
             } catch (RejectedExecutionException busy) {
                 Notification.show("The server is building something else just now. "
                         + "Try again in a minute.");

@@ -18,6 +18,7 @@ import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
+import com.vaadin.flow.router.RouterLink;
 import com.vaadin.flow.theme.aura.Aura;
 
 import org.vaadin.firitin.layouts.Column;
@@ -32,6 +33,8 @@ import fi.mstahv.sensorhub.account.OneTimeCode;
 import fi.mstahv.sensorhub.account.OneTimeCodes;
 import fi.mstahv.sensorhub.account.UserAccount;
 import fi.mstahv.sensorhub.account.WebAuthnJs;
+import fi.mstahv.sensorhub.ownership.Ownership;
+import fi.mstahv.sensorhub.store.DeviceSettingsStore;
 
 /**
  * The signed-in account: its passkeys, its browsers, and the way out.
@@ -53,20 +56,26 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
 
     private final Accounts accounts;
     private final CurrentAccount currentAccount;
+    private final Ownership ownership;
+    private final DeviceSettingsStore deviceSettings;
 
     private final Span signedInAs = new Span();
     private final Passkeys passkeys = new Passkeys();
     private final Browsers browsers = new Browsers();
+    private final Devices devices = new Devices();
 
     private UserAccount account;
     private String clientId;
 
-    public AccountView(Accounts accounts, CurrentAccount currentAccount) {
+    public AccountView(Accounts accounts, CurrentAccount currentAccount, Ownership ownership,
+                       DeviceSettingsStore deviceSettings) {
         super("Account", DeviceListView.class, "Devices");
         this.accounts = accounts;
         this.currentAccount = currentAccount;
+        this.ownership = ownership;
+        this.deviceSettings = deviceSettings;
         Button signOut = new Button("Sign out", click -> currentAccount.signOut());
-        add(new Paragraph(signedInAs), passkeys, browsers, signOut);
+        add(new Paragraph(signedInAs), devices, passkeys, browsers, signOut);
     }
 
     /**
@@ -80,6 +89,7 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
             account = signedIn;
             signedInAs.setText("Signed in as " + signedIn.getUsername());
             passkeys.refresh();
+            devices.refresh();
         }, () -> event.forwardTo(SignInView.class));
     }
 
@@ -198,6 +208,58 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
         }
     }
 
+    /**
+     * The devices the account owns, and the ones its browsers built that it
+     * could claim.
+     *
+     * <p>Claiming is offered rather than automatic: a browser that built for an
+     * identifier once may have built for somebody else's device, and owning it
+     * means nobody else can rebuild it.
+     */
+    private class Devices extends Section {
+
+        private final Column owned = new Column();
+        private final Column claimable = new Column();
+
+        Devices() {
+            add(new SectionHeading("Your devices"), owned, claimable);
+        }
+
+        void refresh() {
+            owned.removeAll();
+            claimable.removeAll();
+            var mine = ownership.ownedBy(account.getId());
+            if (mine.isEmpty()) {
+                owned.add(new Hint("None yet. A device becomes yours when you build its firmware "
+                        + "with encryption while signed in."));
+            }
+            for (var device : mine) {
+                owned.add(new HorizontalLayout(FlexComponent.Alignment.BASELINE,
+                        new RouterLink(deviceSettings.displayNameFor(device.getDeviceId()),
+                                DashboardView.class, device.getDeviceId()),
+                        new SecondaryText(device.getDeviceId() + " · "
+                                + device.getAccessLevel().caption())));
+            }
+            var unclaimed = ownership.claimable(account.getId());
+            if (!unclaimed.isEmpty()) {
+                claimable.add(new Hint("Built from your browsers before you had an account. "
+                        + "Claiming one means only you can build its firmware from now on."));
+            }
+            for (String deviceId : unclaimed) {
+                Button claim = new Button("Claim", click -> {
+                    if (ownership.claim(account.getId(), deviceId)) {
+                        Notification.show(deviceId + " is yours");
+                    }
+                    refresh();
+                });
+                claim.addThemeVariants(ButtonVariant.LUMO_SMALL);
+                claimable.add(new HorizontalLayout(FlexComponent.Alignment.BASELINE,
+                        new Span(deviceSettings.displayNameFor(deviceId)),
+                        new SecondaryText(deviceId), claim));
+            }
+        }
+    }
+
     /** "ABCD EFGH", which is how an eight-character code is read aloud and typed back. */
     static String group(String code) {
         StringBuilder grouped = new StringBuilder();
@@ -217,6 +279,8 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
             clientId = resolved;
             if (account != null) {
                 browsers.refresh();
+                // Claimable devices are found by browser, and this one may only now be linked.
+                devices.refresh();
             }
         });
     }
