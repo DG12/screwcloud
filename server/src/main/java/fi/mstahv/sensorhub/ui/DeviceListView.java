@@ -2,6 +2,7 @@ package fi.mstahv.sensorhub.ui;
 
 
 import com.vaadin.flow.component.AttachEvent;
+import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.dependency.StyleSheet;
 import com.vaadin.flow.component.html.Div;
@@ -14,11 +15,14 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
+import com.vaadin.flow.server.auth.AnonymousAllowed;
 import com.vaadin.flow.router.RouterLink;
 import com.vaadin.flow.theme.aura.Aura;
 
 import jakarta.validation.constraints.NotBlank;
 
+import fi.mstahv.sensorhub.account.Accounts;
+import fi.mstahv.sensorhub.account.CurrentAccount;
 import fi.mstahv.sensorhub.alerts.ConnectionMonitor;
 import fi.mstahv.sensorhub.alerts.WebPushService;
 import fi.mstahv.sensorhub.store.ClientActivityStore;
@@ -44,6 +48,7 @@ import org.vaadin.firitin.form.BeanValidationForm;
  * — and the heading sits with the thing it names.
  */
 @Route("")
+@AnonymousAllowed
 @PageTitle("ScrewCloud")
 @StyleSheet(Aura.STYLESHEET)
 // After Aura, because it sets the tokens Aura reads. See the file.
@@ -58,6 +63,7 @@ public class DeviceListView extends VerticalLayout {
     private final DeviceUpdates updates;
 
     private final NotificationSwitch notifications;
+    private final AccountLink account;
     /*
        A plain element with a grid in the stylesheet, replacing a wrapping row.
        The difference shows at every width at once: grid's auto-fill decides how
@@ -86,7 +92,7 @@ public class DeviceListView extends VerticalLayout {
     public DeviceListView(MeasurementStore measurements, ClientDeviceStore clientDevices,
                           ClientActivityStore activity, DeviceSettingsStore deviceSettings,
                           WebPushService webPush, ConnectionMonitor connections,
-                          DeviceUpdates updates) {
+                          DeviceUpdates updates, Accounts accounts, CurrentAccount currentAccount) {
         this.measurements = measurements;
         this.clientDevices = clientDevices;
         this.activity = activity;
@@ -94,6 +100,7 @@ public class DeviceListView extends VerticalLayout {
         this.connections = connections;
         this.updates = updates;
         this.notifications = new NotificationSwitch(webPush, () -> clientId);
+        this.account = new AccountLink(accounts, currentAccount);
         // The grid itself is in the stylesheet; see "The front page's device cards".
         deviceCards.addClassName("device-grid");
 
@@ -235,7 +242,7 @@ public class DeviceListView extends VerticalLayout {
      */
     private class BrowserSettings extends Section {
         BrowserSettings() {
-            add(new SectionHeading("Your settings"), notifications);
+            add(new SectionHeading("Your settings"), notifications, account);
         }
     }
 
@@ -250,15 +257,22 @@ public class DeviceListView extends VerticalLayout {
         */
         updates.forEveryDevice(this, this::refresh);
 
-        ClientId.resolve(attachEvent.getUI(), resolved -> {
+        /*
+           Held rather than read from the event inside the callback: the answer
+           can arrive after the reader has already moved on to another page, and
+           a detached event no longer knows its UI.
+        */
+        UI ui = attachEvent.getUI();
+        ClientId.resolve(ui, resolved -> {
             clientId = resolved;
             // The visit on the record: this is what keeps the retention sweep
             // from one day forgetting a browser that still comes here.
             activity.seen(resolved);
+            account.show(resolved);
             refresh();
             // Needs the token, and asks the browser for the real state of its
             // subscription rather than trusting this server's table.
-            notifications.refresh(attachEvent.getUI());
+            notifications.refresh(ui);
         });
     }
 

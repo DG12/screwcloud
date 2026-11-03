@@ -1,0 +1,223 @@
+package fi.mstahv.sensorhub.ui;
+
+import java.time.LocalDate;
+
+import com.flowingcode.vaadin.addons.relativetime.RelativeTime;
+import com.vaadin.flow.component.AttachEvent;
+import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.button.ButtonVariant;
+import com.vaadin.flow.component.dependency.StyleSheet;
+import com.vaadin.flow.component.html.Paragraph;
+import com.vaadin.flow.component.html.Section;
+import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.component.notification.Notification;
+import com.vaadin.flow.component.orderedlayout.FlexComponent;
+import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
+import com.vaadin.flow.router.BeforeEnterEvent;
+import com.vaadin.flow.router.BeforeEnterObserver;
+import com.vaadin.flow.router.PageTitle;
+import com.vaadin.flow.router.Route;
+import com.vaadin.flow.theme.aura.Aura;
+
+import org.vaadin.firitin.layouts.Column;
+import org.vaadin.firitin.layouts.NavigationView;
+
+import jakarta.annotation.security.PermitAll;
+
+import fi.mstahv.sensorhub.account.AccountClient;
+import fi.mstahv.sensorhub.account.Accounts;
+import fi.mstahv.sensorhub.account.CurrentAccount;
+import fi.mstahv.sensorhub.account.OneTimeCode;
+import fi.mstahv.sensorhub.account.OneTimeCodes;
+import fi.mstahv.sensorhub.account.UserAccount;
+import fi.mstahv.sensorhub.account.WebAuthnJs;
+
+/**
+ * The signed-in account: its passkeys, its browsers, and the way out.
+ *
+ * <p>Passkeys first, because they are what the account is: with none left nobody
+ * can sign in to it, which is why the last one cannot be removed here and why
+ * adding a second — on another phone, a laptop — is offered prominently. There
+ * is no email address to recover by.
+ *
+ * <p>Then the browsers that belong to the account, and the code that adds
+ * another without a passkey on it.
+ */
+@Route("account")
+@PageTitle("Account · ScrewCloud")
+@PermitAll
+@StyleSheet(Aura.STYLESHEET)
+@StyleSheet("/styles/sunset-glass.css")
+public class AccountView extends NavigationView implements BeforeEnterObserver {
+
+    private final Accounts accounts;
+    private final CurrentAccount currentAccount;
+
+    private final Span signedInAs = new Span();
+    private final Passkeys passkeys = new Passkeys();
+    private final Browsers browsers = new Browsers();
+
+    private UserAccount account;
+    private String clientId;
+
+    public AccountView(Accounts accounts, CurrentAccount currentAccount) {
+        super("Account", DeviceListView.class, "Devices");
+        this.accounts = accounts;
+        this.currentAccount = currentAccount;
+        Button signOut = new Button("Sign out", click -> currentAccount.signOut());
+        add(new Paragraph(signedInAs), passkeys, browsers, signOut);
+    }
+
+    /**
+     * {@code @PermitAll} lets in any authenticated session, and a sign-up whose
+     * passkey has not arrived yet is one. Only a session that has presented a
+     * passkey is signed in, so the rest go to the sign-in page.
+     */
+    @Override
+    public void beforeEnter(BeforeEnterEvent event) {
+        currentAccount.get().ifPresentOrElse(signedIn -> {
+            account = signedIn;
+            signedInAs.setText("Signed in as " + signedIn.getUsername());
+            passkeys.refresh();
+        }, () -> event.forwardTo(SignInView.class));
+    }
+
+    /**
+     * The account's passkeys. The last one cannot be removed: an account without
+     * a passkey is one nobody can sign in to, and its devices could then only be
+     * rescued by an administrator.
+     */
+    private class Passkeys extends Section {
+
+        private final Column rows = new Column();
+
+        Passkeys() {
+            Button add = new Button("Add a passkey", click -> addPasskey());
+            add(new SectionHeading("Passkeys"),
+                    new Hint("Add one on a second device too — a phone and a laptop, say. "
+                            + "Without any, nobody can sign in to this account and there is no "
+                            + "email address to recover it by."),
+                    rows, add);
+        }
+
+        void refresh() {
+            rows.removeAll();
+            var all = accounts.passkeysOf(account.getId());
+            for (Accounts.PasskeyInfo passkey : all) {
+                rows.add(new PasskeyRow(passkey, all.size() > 1));
+            }
+        }
+
+        private void addPasskey() {
+            UI ui = UI.getCurrent();
+            // On the request thread; see SignInView.
+            WebAuthnJs.register(ui, "Passkey added " + LocalDate.now(ClientTimeZone.get()))
+                    .whenComplete((done, failure) -> {
+                        if (failure != null) {
+                            Notification.show("No passkey was added.");
+                        } else {
+                            Notification.show("Passkey added");
+                            refresh();
+                        }
+                    });
+        }
+
+        private class PasskeyRow extends HorizontalLayout {
+            PasskeyRow(Accounts.PasskeyInfo passkey, boolean removable) {
+                setAlignItems(FlexComponent.Alignment.BASELINE);
+                add(new Span(passkey.label() == null ? "Passkey" : passkey.label()));
+                if (passkey.lastUsed() != null) {
+                    add(new SecondaryText("used"), new RelativeTime(passkey.lastUsed()));
+                }
+                Button remove = new Button("Remove", click -> {
+                    if (accounts.removePasskey(account.getId(), passkey.id())) {
+                        Notification.show("Passkey removed");
+                    }
+                    refresh();
+                });
+                remove.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL);
+                remove.setEnabled(removable);
+                add(remove);
+            }
+        }
+    }
+
+    /**
+     * The browsers that belong to the account, and a code for one more.
+     *
+     * <p>A browser joined with a code sees what the account's devices show to its
+     * browsers, but it is not signed in: building firmware and the Strong level
+     * still ask for a passkey there.
+     */
+    private class Browsers extends Section {
+
+        private final Column rows = new Column();
+        private final Column code = new Column();
+
+        Browsers() {
+            Button issue = new Button("Get a code for another browser", click -> issueCode());
+            add(new SectionHeading("Browsers"),
+                    new Hint("Browsers that belong to this account see its devices, including the "
+                            + "ones shared with it."),
+                    rows, issue, code);
+        }
+
+        void refresh() {
+            rows.removeAll();
+            for (AccountClient browser : accounts.browsersOf(account.getId())) {
+                rows.add(new BrowserRow(browser));
+            }
+        }
+
+        private void issueCode() {
+            String issued = accounts.issueLinkCode(account.getId());
+            code.removeAll();
+            Span shown = new Span(group(issued));
+            shown.getStyle().setFontSize("1.5rem").setFontWeight("600");
+            code.add(shown, new Hint("On the other browser: Sign in → \"Passkey on another "
+                    + "device?\" and type this code. It works once, for "
+                    + OneTimeCodes.lifetime(OneTimeCode.Purpose.LINK_BROWSER).toMinutes()
+                    + " minutes."));
+        }
+
+        private class BrowserRow extends HorizontalLayout {
+            BrowserRow(AccountClient browser) {
+                setAlignItems(FlexComponent.Alignment.BASELINE);
+                boolean thisOne = browser.getClientId().equals(clientId);
+                add(new Span(thisOne ? "This browser" : "Browser …"
+                                + browser.getClientId().substring(browser.getClientId().length() - 4)),
+                        new SecondaryText("joined"), new RelativeTime(browser.getLinkedAt()));
+                Button remove = new Button(thisOne ? "Leave" : "Remove", click -> {
+                    accounts.unlink(account.getId(), browser.getClientId());
+                    refresh();
+                });
+                remove.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL);
+                add(remove);
+            }
+        }
+    }
+
+    /** "ABCD EFGH", which is how an eight-character code is read aloud and typed back. */
+    static String group(String code) {
+        StringBuilder grouped = new StringBuilder();
+        for (int i = 0; i < code.length(); i++) {
+            if (i > 0 && i % 4 == 0) {
+                grouped.append(' ');
+            }
+            grouped.append(code.charAt(i));
+        }
+        return grouped.toString();
+    }
+
+    @Override
+    protected void onAttach(AttachEvent attachEvent) {
+        super.onAttach(attachEvent);
+        ClientId.resolve(attachEvent.getUI(), resolved -> {
+            clientId = resolved;
+            if (account != null) {
+                browsers.refresh();
+            }
+        });
+    }
+}

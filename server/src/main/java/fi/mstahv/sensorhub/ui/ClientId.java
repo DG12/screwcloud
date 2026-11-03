@@ -7,6 +7,9 @@ import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.page.WebStorage;
 import com.vaadin.flow.component.page.WebStorage.Storage;
 
+import fi.mstahv.sensorhub.account.Accounts;
+import fi.mstahv.sensorhub.account.CurrentAccount;
+
 /**
  * The browser token that lets the device list be remembered without user
  * accounts.
@@ -15,6 +18,10 @@ import com.vaadin.flow.component.page.WebStorage.Storage;
  * localStorage. This is not a security mechanism: the token is readable in the
  * browser, and knowing it grants nothing that knowing a device identifier would
  * not already grant. The point is only to remember choices.
+ *
+ * <p>A browser can also belong to an account (see {@code Accounts}): signing in
+ * links it, and so does a code typed on the sign-in page. The token stays the
+ * key either way, which is why nothing keyed by it had to change.
  *
  * <p>localStorage rather than sessionStorage, so the list survives closing a
  * tab. Clearing browser data resets the list — an acceptable price for not
@@ -38,13 +45,33 @@ final class ClientId {
      */
     static void resolve(UI ui, Consumer<String> onResolved) {
         WebStorage.getItem(ui, Storage.LOCAL_STORAGE, STORAGE_KEY, stored -> {
+            String token;
             if (stored == null || stored.isBlank()) {
-                String created = UUID.randomUUID().toString();
-                WebStorage.setItem(ui, Storage.LOCAL_STORAGE, STORAGE_KEY, created);
-                onResolved.accept(created);
+                token = UUID.randomUUID().toString();
+                WebStorage.setItem(ui, Storage.LOCAL_STORAGE, STORAGE_KEY, token);
             } else {
-                onResolved.accept(stored);
+                token = stored;
             }
+            linkToSignedInAccount(ui, token);
+            onResolved.accept(token);
         });
+    }
+
+    /**
+     * A browser signed in to an account belongs to it.
+     *
+     * <p>Here, where every view learns the token, rather than at the moment of
+     * signing in: a passkey sign-in is a fetch followed by a page load, and the
+     * token is in localStorage, which only the page can read. Doing it on every
+     * resolution also covers a browser that was removed from the account on
+     * another screen and then signs in again.
+     *
+     * <p>The beans come through the instantiator because this is a static helper
+     * called from views, not a bean of its own.
+     */
+    private static void linkToSignedInAccount(UI ui, String token) {
+        var instantiator = ui.getSession().getService().getInstantiator();
+        instantiator.getOrCreate(CurrentAccount.class).id()
+                .ifPresent(accountId -> instantiator.getOrCreate(Accounts.class).link(accountId, token));
     }
 }

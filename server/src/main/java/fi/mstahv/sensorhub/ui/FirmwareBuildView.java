@@ -21,6 +21,7 @@ import com.vaadin.flow.component.textfield.PasswordField;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
+import com.vaadin.flow.server.auth.AnonymousAllowed;
 import com.vaadin.flow.theme.aura.Aura;
 
 import org.vaadin.firitin.form.BeanValidationForm;
@@ -67,6 +68,7 @@ import fi.mstahv.sensorhub.validation.WifiPassphrase;
  * browser's own back button.
  */
 @Route("firmware")
+@AnonymousAllowed
 @PageTitle("Build firmware · ScrewCloud")
 @StyleSheet(Aura.STYLESHEET)
 @StyleSheet("/styles/sunset-glass.css")

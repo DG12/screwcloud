@@ -127,6 +127,23 @@
         </dependency>
 
         <!--
+            Optional sign-in with passkeys. Spring Security serves the WebAuthn
+            ceremonies' endpoints itself (/webauthn/**, /login/webauthn); the
+            browser half is a small script of our own, see WebAuthnJs. Nothing
+            on the site requires signing in except the account's own pages: the
+            security configuration leaves every view anonymous unless it says
+            otherwise. See user-authentication.md.
+        -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-webauthn</artifactId>
+        </dependency>
+
+        <!--
             Web push notifications. Not part of the Vaadin starter, but its
             version comes from the Vaadin BOM. It brings the VAPID signing and
             the browser side subscription plumbing; the service worker that shows

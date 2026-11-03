@@ -8,6 +8,7 @@ import com.vaadin.flow.router.BeforeEvent;
 import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.HasUrlParameter;
 import com.vaadin.flow.router.Route;
+import com.vaadin.flow.server.auth.AnonymousAllowed;
 import com.vaadin.flow.theme.aura.Aura;
 
 import jakarta.validation.constraints.Size;
@@ -39,6 +40,7 @@ import fi.mstahv.sensorhub.store.DeviceSettingsStore;
  * <p>Saving returns to the measurements: this screen is an errand, not a place.
  */
 @Route("device-settings")
+@AnonymousAllowed
 @StyleSheet(Aura.STYLESHEET)
 // After Aura, because it sets the tokens Aura reads. See the file.
 @StyleSheet("/styles/sunset-glass.css")

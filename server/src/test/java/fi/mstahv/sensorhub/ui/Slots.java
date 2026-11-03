@@ -50,6 +50,21 @@ final class Slots {
                 .findFirst();
     }
 
+    /** Every component of the given type below the root, slotted content included. */
+    static <T extends Component> java.util.List<T> deepFindAll(Object root, Class<T> type) {
+        java.util.List<T> found = new java.util.ArrayList<>();
+        collect((Component) root, type, found);
+        return found;
+    }
+
+    private static <T extends Component> void collect(Component root, Class<T> type,
+                                                      java.util.List<T> found) {
+        if (type.isInstance(root)) {
+            found.add(type.cast(root));
+        }
+        ComponentUtil.getAllChildren(root).forEach(child -> collect(child, type, found));
+    }
+
     /** As {@link #deepFind}, for a component a test knows must be there. */
     static <T extends Component> T require(Component root, Class<T> type) {
         return deepFind(root, type).orElseThrow(() -> new AssertionError(

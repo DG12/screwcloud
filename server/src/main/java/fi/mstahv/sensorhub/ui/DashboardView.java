@@ -19,6 +19,7 @@ import com.vaadin.flow.router.HasUrlParameter;
 import com.vaadin.flow.router.OptionalParameter;
 import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.Route;
+import com.vaadin.flow.server.auth.AnonymousAllowed;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.shared.Registration;
 import com.vaadin.flow.theme.aura.Aura;
@@ -57,6 +58,7 @@ import fi.mstahv.sensorhub.updates.DeviceUpdates;
  * change no packet announces.
  */
 @Route("device")
+@AnonymousAllowed
 @StyleSheet(Aura.STYLESHEET)
 // After Aura, because it sets the tokens Aura reads. See the file.
 @StyleSheet("/styles/sunset-glass.css")
