@@ -2404,7 +2404,9 @@ ADMIN_USERNAMES=matti java -jar sensor-hub.jar
 
 Browsers allow passkeys only over https, with `localhost` as the exception, which
 is why the defaults work in development and nowhere else. `ADMIN_USERNAMES` names
-the accounts that may release a device whose owner has lost every passkey — kept
+the accounts that see `/admin` — totals (devices, readings, accounts, browsers,
+database size), the server's CPU and memory, every device with its owner, access
+and last reading — and may release a device whose owner has lost every passkey — kept
 in the configuration so that becoming an administrator takes access to the
 server, not an account that already is one.
 
