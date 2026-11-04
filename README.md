@@ -1753,6 +1753,10 @@ runs it.
   sharing, handover and the passkey confirmations are all in its settings.
 - An account signed up as **`admin`** sees `/admin` (unless `ADMIN_USERNAMES`
   says otherwise).
+- **The firmware page shows its form** even without arduino-cli, with a note
+  that it is for testing: submitting runs the checks a build does (the ID's
+  owner, encryption needing an account, the passkey for your own device) and
+  stops. With arduino-cli configured it builds as usual.
 
 Passkeys work on `http://localhost:8080` as is. For a second account to share
 with, use another browser profile, or Chrome DevTools → *More tools* →

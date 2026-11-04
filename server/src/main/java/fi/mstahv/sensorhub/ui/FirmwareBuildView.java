@@ -14,6 +14,8 @@ import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.html.Section;
 import com.vaadin.flow.component.notification.Notification;
+
+import org.springframework.beans.factory.annotation.Value;
 import com.vaadin.flow.component.progressbar.ProgressBar;
 import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.component.textfield.IntegerField;
@@ -86,6 +88,9 @@ public class FirmwareBuildView extends NavigationView {
     private final PasskeyConfirmation confirmation;
     private final DeviceLists deviceLists;
 
+    /** No toolchain, but the form shown for testing; see {@link FormOnly}. */
+    private final boolean formOnly;
+
     /** This browser's token, or null until the browser has answered. */
     private String clientId;
 
@@ -96,7 +101,9 @@ public class FirmwareBuildView extends NavigationView {
     public FirmwareBuildView(FirmwareBuilds builds, DeviceIdSuggester deviceIds,
                              ClientDeviceStore clientDevices, DeviceSettingsStore deviceSettings,
                              CurrentAccount currentAccount, Ownership ownership,
-                             PasskeyConfirmation confirmation, DeviceLists deviceLists) {
+                             PasskeyConfirmation confirmation, DeviceLists deviceLists,
+                             @Value("${sensorhub.firmware.form-without-toolchain:false}")
+                             boolean formWithoutToolchain) {
         /*
            The arrow carries "Devices" as its accessible name rather than as
            text: the destination has to be said, but not shown. The same wording
@@ -111,12 +118,35 @@ public class FirmwareBuildView extends NavigationView {
         this.ownership = ownership;
         this.confirmation = confirmation;
         this.deviceLists = deviceLists;
+        this.formOnly = !builds.isAvailable() && formWithoutToolchain;
 
-        if (!builds.isAvailable()) {
+        if (!builds.isAvailable() && !formOnly) {
             add(new Unavailable());
             return;
         }
+        if (formOnly) {
+            add(new FormOnly());
+        }
         add(supportedBoard, new RequestForm(), outcome);
+    }
+
+    /**
+     * Said on the page, and once more as it opens, on a development server
+     * without a toolchain that shows the form anyway — see
+     * {@code sensorhub.firmware.form-without-toolchain}, which TestServer turns
+     * on. Somebody trying the encryption checkbox or an owned device's
+     * confirmation should not wonder why no build ever starts.
+     */
+    private static class FormOnly extends Section {
+        FormOnly() {
+            add(new Hint("Testing only: this server has no arduino-cli, so the form is shown "
+                    + "but nothing is built. Submitting runs the same checks a real build "
+                    + "does — the ID's owner, encryption needing an account, the passkey for "
+                    + "a device you own — and stops there."));
+            addAttachListener(attach -> Notification.show(
+                    "Firmware form shown for testing only — this server cannot build.",
+                    5000, Notification.Position.TOP_CENTER));
+        }
     }
 
     /**
@@ -219,7 +249,7 @@ public class FirmwareBuildView extends NavigationView {
                for are offered, and with one of them the question is not asked —
                a select with one option is a label that costs a click.
             */
-            List<Board> boards = builds.availableBoards();
+            List<Board> boards = formOnly ? List.of(Board.values()) : builds.availableBoards();
             board.setLabel("Board");
             board.setItems(boards);
             board.setItemLabelGenerator(Board::caption);
@@ -349,6 +379,13 @@ public class FirmwareBuildView extends NavigationView {
             } catch (RejectedExecutionException busy) {
                 Notification.show("The server is building something else just now. "
                         + "Try again in a minute.");
+            } catch (IllegalStateException noToolchain) {
+                if (!formOnly) {
+                    throw noToolchain;
+                }
+                // Every check passed; a real server would build now.
+                Notification.show("The checks passed and a real server would build now. "
+                        + "This one has no arduino-cli.", 6000, Notification.Position.MIDDLE);
             }
         }
 

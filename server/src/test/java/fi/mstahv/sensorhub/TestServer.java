@@ -29,7 +29,8 @@ import org.testcontainers.utility.TestcontainersConfiguration;
  * <p>A demo device with history and degree-day counters is seeded on first run,
  * at {@code /device/DEMO}, and an encrypted one at {@code /device/SEAL} that the
  * first account to sign up owns. See {@link DemoData}. An account signed up as
- * {@code admin} sees the administration page.
+ * {@code admin} sees the administration page. The firmware page shows its form
+ * even without arduino-cli, for testing; nothing is built then.
  *
  * <p><b>The container is reusable, so measurements survive a restart</b> — but
  * only if reuse is enabled on the machine, which is a per-user setting
@@ -56,6 +57,13 @@ public final class TestServer {
            An account named "admin" may use /admin here, unless the environment
            names others. In production nobody is an administrator by default.
         */
+        /*
+           The firmware page's form even without arduino-cli, so that the
+           encryption checkbox and an owned device's confirmation can be tried.
+           Nothing is built; the page says so. With a toolchain it builds as usual.
+        */
+        System.setProperty("sensorhub.firmware.form-without-toolchain", "true");
+
         if (System.getenv("ADMIN_USERNAMES") == null
                 && System.getProperty("sensorhub.admin.usernames") == null) {
             System.setProperty("sensorhub.admin.usernames", "admin");
