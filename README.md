@@ -1743,6 +1743,22 @@ It lives in the test sources, because that is where the Testcontainers
 dependencies are, and it is a `main` method rather than a test, so no build ever
 runs it.
 
+**What it seeds, so that every feature can be tried without hardware:**
+
+- `/device/DEMO` — a plain device with five days of history and degree-day
+  counters, a new reading every minute.
+- `/device/SEAL` — an **encrypted** device, reporting every minute through the
+  real protocol version 3 path. It gets a new key at each start, as a rebuild
+  would, and **belongs to the first account that signs up** — so access levels,
+  sharing, handover and the passkey confirmations are all in its settings.
+- An account signed up as **`admin`** sees `/admin` (unless `ADMIN_USERNAMES`
+  says otherwise).
+
+Passkeys work on `http://localhost:8080` as is. For a second account to share
+with, use another browser profile, or Chrome DevTools → *More tools* →
+*WebAuthn* → *Enable virtual authenticator environment*, which keeps test
+passkeys out of your real password manager.
+
 **Enable container reuse, or every restart starts from an empty database:**
 
 ```bash

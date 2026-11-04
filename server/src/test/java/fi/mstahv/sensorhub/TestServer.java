@@ -27,7 +27,9 @@ import org.testcontainers.utility.TestcontainersConfiguration;
  * Real keys in the environment take precedence. See {@link DevVapidKeys}.
  *
  * <p>A demo device with history and degree-day counters is seeded on first run,
- * at {@code /device/DEMO}. See {@link DemoData}.
+ * at {@code /device/DEMO}, and an encrypted one at {@code /device/SEAL} that the
+ * first account to sign up owns. See {@link DemoData}. An account signed up as
+ * {@code admin} sees the administration page.
  *
  * <p><b>The container is reusable, so measurements survive a restart</b> — but
  * only if reuse is enabled on the machine, which is a per-user setting
@@ -49,6 +51,15 @@ public final class TestServer {
            but no use at all when the UI is what you are working on.
         */
         DevVapidKeys.applyUnlessConfigured();
+
+        /*
+           An account named "admin" may use /admin here, unless the environment
+           names others. In production nobody is an administrator by default.
+        */
+        if (System.getenv("ADMIN_USERNAMES") == null
+                && System.getProperty("sensorhub.admin.usernames") == null) {
+            System.setProperty("sensorhub.admin.usernames", "admin");
+        }
 
         SpringApplication.from(SensorHubApplication::main)
                 .with(DevelopmentDatabase.class, DemoData.class)
