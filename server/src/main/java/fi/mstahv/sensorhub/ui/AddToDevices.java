@@ -7,6 +7,7 @@ import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.html.Section;
 import com.vaadin.flow.component.notification.Notification;
 
+import fi.mstahv.sensorhub.ownership.DeviceLists;
 import fi.mstahv.sensorhub.store.ClientDeviceStore;
 import fi.mstahv.sensorhub.store.DeviceSettingsStore;
 
@@ -33,13 +34,15 @@ class AddToDevices extends Section {
 
     private final String deviceId;
     private final ClientDeviceStore clientDevices;
+    private final DeviceLists deviceLists;
     private final DeviceSettingsStore deviceSettings;
     private final Supplier<String> clientId;
 
-    AddToDevices(String deviceId, ClientDeviceStore clientDevices,
+    AddToDevices(String deviceId, ClientDeviceStore clientDevices, DeviceLists deviceLists,
                  DeviceSettingsStore deviceSettings, Supplier<String> clientId) {
         this.deviceId = deviceId;
         this.clientDevices = clientDevices;
+        this.deviceLists = deviceLists;
         this.deviceSettings = deviceSettings;
         this.clientId = clientId;
 
@@ -62,7 +65,7 @@ class AddToDevices extends Section {
             Notification.show("One moment — the page is still starting up. Try again.");
             return;
         }
-        String added = clientDevices.add(token, deviceId);
+        String added = deviceLists.add(token, deviceId);
         /*
            A picture, so the new card is not the one blank thing on the front page.
            The same choice the front page's own form makes; see DefaultFeaturedImage.

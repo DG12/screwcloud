@@ -2376,10 +2376,11 @@ others share. See [user-authentication.md](user-authentication.md).
   or leave if they don't want it — or by an invitation code. An invitation or
   handover code goes into the same field on the front page as a device ID. **Handing a device over** is a code that is
   good for a day.
-- **The account's devices come to its lists by themselves.** A share by username,
-  an invitation or handover redeemed, a device built or claimed: it appears on
-  the device list of every browser of the account, and a browser that joins the
-  account later gets them all. Nobody needs to be told the ID as well.
+- **An account has one device list, on every browser it is signed in on.** A
+  device added or hidden on the phone is added or hidden on the laptop too, and
+  a browser joining the account gets the whole list. A share, an invitation or
+  handover redeemed, a device built or claimed lands on it by itself. A browser
+  without an account keeps a list of its own, as before.
 - **The passkey again before giving anything away.** Sharing, an invitation, a
   handover, a change of access level, rebuilding an owned device, a code for
   another browser, removing a passkey, using a code and releasing a device

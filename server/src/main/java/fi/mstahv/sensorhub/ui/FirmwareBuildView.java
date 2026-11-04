@@ -34,6 +34,7 @@ import fi.mstahv.sensorhub.firmware.DeviceIdSuggester;
 import fi.mstahv.sensorhub.firmware.FirmwareBuilds;
 import fi.mstahv.sensorhub.firmware.FirmwareRequest;
 import fi.mstahv.sensorhub.firmware.FirmwareTransport;
+import fi.mstahv.sensorhub.ownership.DeviceLists;
 import fi.mstahv.sensorhub.ownership.Ownership;
 import fi.mstahv.sensorhub.store.ClientDeviceStore;
 import fi.mstahv.sensorhub.store.DeviceSettingsStore;
@@ -83,6 +84,7 @@ public class FirmwareBuildView extends NavigationView {
     private final CurrentAccount currentAccount;
     private final Ownership ownership;
     private final PasskeyConfirmation confirmation;
+    private final DeviceLists deviceLists;
 
     /** This browser's token, or null until the browser has answered. */
     private String clientId;
@@ -94,7 +96,7 @@ public class FirmwareBuildView extends NavigationView {
     public FirmwareBuildView(FirmwareBuilds builds, DeviceIdSuggester deviceIds,
                              ClientDeviceStore clientDevices, DeviceSettingsStore deviceSettings,
                              CurrentAccount currentAccount, Ownership ownership,
-                             PasskeyConfirmation confirmation) {
+                             PasskeyConfirmation confirmation, DeviceLists deviceLists) {
         /*
            The arrow carries "Devices" as its accessible name rather than as
            text: the destination has to be said, but not shown. The same wording
@@ -108,6 +110,7 @@ public class FirmwareBuildView extends NavigationView {
         this.currentAccount = currentAccount;
         this.ownership = ownership;
         this.confirmation = confirmation;
+        this.deviceLists = deviceLists;
 
         if (!builds.isAvailable()) {
             add(new Unavailable());
@@ -469,7 +472,7 @@ public class FirmwareBuildView extends NavigationView {
         private void ready(BuildJob updated) {
             outcome.removeAll();
             AddToDevices follow = new AddToDevices(updated.deviceId(), clientDevices,
-                    deviceSettings, () -> clientId);
+                    deviceLists, deviceSettings, () -> clientId);
             switch (updated.board().flashing()) {
                 case UF2_DRIVE -> outcome.add(
                         new Section(new SectionHeading("Ready"),

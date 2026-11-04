@@ -33,7 +33,7 @@ import fi.mstahv.sensorhub.store.MeasurementStore;
 @DatabaseTest
 @Import({TestDatabase.class, Ownership.class, DeviceAccess.class, Accounts.class,
         OneTimeCodes.class, DeviceKeys.class, PacketOpener.class, ClientDeviceStore.class,
-        AlertSubscriptionStore.class, MeasurementStore.class})
+        AlertSubscriptionStore.class, MeasurementStore.class, DeviceLists.class})
 class SharingTest {
 
     private static final String DEVICE = "AB2C";
@@ -56,6 +56,9 @@ class SharingTest {
 
     @Autowired
     private ClientDeviceStore clientDevices;
+
+    @Autowired
+    private DeviceLists lists;
 
     private Long owner;
     private Long friend;
@@ -286,5 +289,50 @@ class SharingTest {
         ownership.redeem(friend, ownership.invite(owner, DEVICE));
 
         assertTrue(clientDevices.devicesFor("stranger-browser").isEmpty());
+    }
+
+    // ------------------------------------------------------------------------
+    // One list per account, whichever browser it is looked at on
+
+    @Test
+    void aDeviceAddedOnOneBrowserIsOnTheAccountsOthers() {
+        accounts.link(friend, "friends-phone");
+
+        lists.add("friend-browser", "laht");
+
+        assertEquals(List.of("LAHT"), clientDevices.devicesFor("friends-phone"));
+        assertTrue(clientDevices.devicesFor("stranger-browser").isEmpty());
+    }
+
+    @Test
+    void aDeviceHiddenOnOneBrowserIsGoneFromTheOthers() {
+        accounts.link(friend, "friends-phone");
+        lists.add("friend-browser", "LAHT");
+
+        lists.remove("friends-phone", "LAHT");
+
+        assertTrue(clientDevices.devicesFor("friend-browser").isEmpty());
+    }
+
+    @Test
+    void aBrowserWithoutAnAccountKeepsAListOfItsOwn() {
+        lists.add("nobodys-browser", "LAHT");
+
+        assertEquals(List.of("LAHT"), clientDevices.devicesFor("nobodys-browser"));
+        assertTrue(clientDevices.devicesFor("friend-browser").isEmpty());
+    }
+
+    /**
+     * Safari then Chrome, the same passkey: Chrome was already the account's,
+     * but listed nothing Safari did. Recognised again, it catches up.
+     */
+    @Test
+    void aBrowserRecognisedAgainCatchesUpWithItsSiblings() {
+        accounts.link(friend, "friends-phone");
+        clientDevices.add("friend-browser", "LAHT");  // as before lists were shared
+
+        accounts.link(friend, "friends-phone");
+
+        assertEquals(List.of("LAHT"), clientDevices.devicesFor("friends-phone"));
     }
 }

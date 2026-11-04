@@ -31,6 +31,7 @@ import fi.mstahv.sensorhub.store.ClientDeviceStore;
 import fi.mstahv.sensorhub.store.DeviceSettingsStore;
 import fi.mstahv.sensorhub.store.MeasurementStore;
 import fi.mstahv.sensorhub.updates.DeviceUpdates;
+import fi.mstahv.sensorhub.ownership.DeviceLists;
 import fi.mstahv.sensorhub.ownership.Ownership;
 import fi.mstahv.sensorhub.validation.DeviceIdOrCode;
 import fi.mstahv.sensorhub.validation.DeviceIdOrCodeValidator;
@@ -71,6 +72,7 @@ public class DeviceListView extends VerticalLayout {
     private final CurrentAccount currentAccount;
     private final Ownership ownership;
     private final PasskeyConfirmation confirmation;
+    private final DeviceLists deviceLists;
     /*
        A plain element with a grid in the stylesheet, replacing a wrapping row.
        The difference shows at every width at once: grid's auto-fill decides how
@@ -104,7 +106,7 @@ public class DeviceListView extends VerticalLayout {
                           WebPushService webPush, ConnectionMonitor connections,
                           DeviceUpdates updates, Accounts accounts, CurrentAccount currentAccount,
                           DeviceAccess access, Ownership ownership,
-                          PasskeyConfirmation confirmation) {
+                          PasskeyConfirmation confirmation, DeviceLists deviceLists) {
         this.measurements = measurements;
         this.clientDevices = clientDevices;
         this.activity = activity;
@@ -117,6 +119,7 @@ public class DeviceListView extends VerticalLayout {
         this.currentAccount = currentAccount;
         this.ownership = ownership;
         this.confirmation = confirmation;
+        this.deviceLists = deviceLists;
         // The grid itself is in the stylesheet; see "The front page's device cards".
         deviceCards.addClassName("device-grid");
 
@@ -211,7 +214,7 @@ public class DeviceListView extends VerticalLayout {
                 useCode(device.deviceId());
                 return;
             }
-            String added = clientDevices.add(clientId, device.deviceId());
+            String added = deviceLists.add(clientId, device.deviceId());
             /*
                A picture, so the new card is not the one blank thing on a page
                somebody is seeing for the first time. Chosen from what this
@@ -243,7 +246,7 @@ public class DeviceListView extends VerticalLayout {
                     ownership.redeem(signedIn, typed).ifPresentOrElse(redeemed -> {
                         setEntity(new NewDevice(""));
                         // In case this browser is not (yet) one of the account's.
-                        clientDevices.add(clientId, redeemed.deviceId());
+                        deviceLists.add(clientId, redeemed.deviceId());
                         if (redeemed.nowOwner()) {
                             /*
                                The previous owner downloaded a firmware image with
@@ -358,7 +361,7 @@ public class DeviceListView extends VerticalLayout {
                             : "Silence alerts for %s are off".formatted(deviceId));
                 },
                 () -> {
-                    clientDevices.remove(clientId, deviceId);
+                    deviceLists.remove(clientId, deviceId);
                     refresh();
                 },
                 lockedReason(access.check(deviceId, viewer)))));

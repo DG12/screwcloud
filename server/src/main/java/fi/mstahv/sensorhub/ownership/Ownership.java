@@ -362,17 +362,29 @@ public class Ownership {
     }
 
     /**
-     * A browser new to an account gets the account's devices — owned and
-     * shared — on its list. Only when it joins: a device later removed from the
-     * list stays removed when the same browser signs in again.
+     * Brings a browser's list up to its account's: whatever the account's other
+     * browsers list is listed here too — the account shares one list, see
+     * {@link DeviceLists}. A browser that has just joined also gets every device
+     * the account owns or is shared, listed anywhere or not.
+     *
+     * <p>A browser recognised again gets only what its siblings list, so a
+     * device hidden everywhere stays hidden.
      */
     @EventListener
     @Transactional
     public void browserLinked(BrowserLinked linked) {
-        ownedBy(linked.accountId()).forEach(owned ->
-                clientDevices.add(linked.clientId(), owned.getDeviceId()));
-        sharedWith(linked.accountId()).forEach(share ->
-                clientDevices.add(linked.clientId(), share.getDeviceId()));
+        accounts.browsersOf(linked.accountId()).stream()
+                .map(browser -> browser.getClientId())
+                .filter(sibling -> !sibling.equals(linked.clientId()))
+                .flatMap(sibling -> clientDevices.devicesFor(sibling).stream())
+                .distinct()
+                .forEach(deviceId -> clientDevices.add(linked.clientId(), deviceId));
+        if (linked.joined()) {
+            ownedBy(linked.accountId()).forEach(owned ->
+                    clientDevices.add(linked.clientId(), owned.getDeviceId()));
+            sharedWith(linked.accountId()).forEach(share ->
+                    clientDevices.add(linked.clientId(), share.getDeviceId()));
+        }
     }
 
     // ------------------------------------------------------------------------

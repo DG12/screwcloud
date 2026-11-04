@@ -8,6 +8,7 @@ import com.vaadin.flow.component.HasComponents;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import fi.mstahv.sensorhub.ownership.DeviceLists;
 import fi.mstahv.sensorhub.store.ClientDeviceStore;
 import fi.mstahv.sensorhub.store.DeviceSettingsStore;
 
@@ -34,6 +35,9 @@ class AddToDevicesTest {
 
     @Autowired
     private DeviceSettingsStore deviceSettings;
+
+    @Autowired
+    private DeviceLists deviceLists;
 
     @Test
     void addingPutsTheDeviceOnTheListAndOpensIt(@Autowired BrowserlessUIContext ui) {
@@ -72,6 +76,6 @@ class AddToDevicesTest {
         ui.navigate(DeviceListView.class);
         Browser.answerStorageWith(ui.getUI(), TOKEN);
         ((HasComponents) ui.getCurrentView()).add(
-                new AddToDevices(deviceId, clientDevices, deviceSettings, () -> TOKEN));
+                new AddToDevices(deviceId, clientDevices, deviceLists, deviceSettings, () -> TOKEN));
     }
 }

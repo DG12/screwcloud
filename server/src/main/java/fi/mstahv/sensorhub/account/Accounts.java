@@ -160,9 +160,9 @@ public class Accounts {
 
     /**
      * Makes a browser the account's. A browser belongs to one account at most,
-     * so one that belonged to another is moved. A browser new to the account is
-     * announced with {@link BrowserLinked}, which is how the account's devices
-     * get onto its list.
+     * so one that belonged to another is moved. Every call is announced with
+     * {@link BrowserLinked} — whether the browser is new to the account or
+     * recognised again — which is how its device list is kept the account's.
      */
     @Transactional
     public void link(Long accountId, String clientId) {
@@ -172,14 +172,15 @@ public class Accounts {
         Instant now = clock.instant();
         clients.findByClientId(clientId).ifPresentOrElse(
                 existing -> {
-                    if (!existing.getAccountId().equals(accountId)) {
+                    boolean moved = !existing.getAccountId().equals(accountId);
+                    if (moved) {
                         existing.moveTo(accountId, now);
-                        events.publishEvent(new BrowserLinked(accountId, clientId));
                     }
+                    events.publishEvent(new BrowserLinked(accountId, clientId, moved));
                 },
                 () -> {
                     clients.save(new AccountClient(accountId, clientId, now));
-                    events.publishEvent(new BrowserLinked(accountId, clientId));
+                    events.publishEvent(new BrowserLinked(accountId, clientId, true));
                 });
     }
 
