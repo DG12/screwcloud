@@ -2372,16 +2372,16 @@ others share. See [user-authentication.md](user-authentication.md).
   *Open* (the ID is enough, as before), *Light* (the browsers of your account and
   of the accounts you share it with) and *Strong* (as Light, and only after
   signing in with a passkey; its notifications say nothing about which device).
-- **Sharing** is by an invitation code or by username — an offer that waits until
-  the recipient accepts it signed in. **Handing a device over** is a code that is
+- **Sharing** is by username — on the recipient's device list at once, to hide
+  or leave if they don't want it — or by an invitation code. **Handing a device over** is a code that is
   good for a day.
-- **The account's devices come to its lists by themselves.** A share accepted,
+- **The account's devices come to its lists by themselves.** A share by username,
   an invitation or handover redeemed, a device built or claimed: it appears on
   the device list of every browser of the account, and a browser that joins the
   account later gets them all. Nobody needs to be told the ID as well.
 - **The passkey again before giving anything away.** Sharing, an invitation, a
   handover, a change of access level, rebuilding an owned device, a code for
-  another browser, removing a passkey, accepting a share and releasing a device
+  another browser, removing a passkey, using a code and releasing a device
   each ask for a passkey — with the fingerprint, face or PIN behind it — at that
   moment, not only when the session began. A dialog says first what is being
   confirmed. Done with

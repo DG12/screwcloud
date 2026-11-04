@@ -11,10 +11,12 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 /**
- * A device shared with an account — accepted, or still an offer.
+ * A device shared with an account.
  *
- * <p>An offer is what sharing by username makes: it waits until the recipient
- * accepts it with a passkey, which is the "once" the Light level asks for.
+ * <p>Every share is accepted the moment it is made — by username, or by an
+ * invitation code redeemed — so {@code acceptedAt} is always set. The column
+ * allows null because an earlier design had shares by username wait for the
+ * recipient; only accepted grants count anywhere.
  */
 @Entity
 @Table(name = "device_grant", uniqueConstraints =

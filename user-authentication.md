@@ -35,6 +35,14 @@
 > `in.virit:passkey-reauthentication` (WebAuthn4J over Vaadin's connection, no
 > extra endpoints, the session untouched); `PasskeyConfirmationUiTest` answers
 > with a software ES256 authenticator, so the real verification runs.
+>
+> **Later: a share by username no longer waits to be accepted.** It is on the
+> recipient's device lists at once (they hide it, or leave the share, if they
+> don't want it). The passkey moment Light asks for is now the owner's, who
+> confirms the share naming the recipient; an invitation code still asks the
+> recipient's passkey when it is used. Every account's devices — shared,
+> handed over, built, claimed — are put on its browsers' lists, and a browser
+> joining the account gets them all.
 
 ## The requirements as understood
 

@@ -132,22 +132,19 @@ class SharingTest {
     }
 
     @Test
-    void anOfferByUsernameCountsOnlyOnceAccepted() {
+    void aShareByUsernameCountsAtOnce() {
         ownership.setLevel(owner, DEVICE, AccessLevel.LIGHT);
-        ownership.offer(owner, DEVICE, "Friend");
-
         assertEquals(Answer.DENIED, access.check(DEVICE, Viewer.anonymous("friend-browser")));
-        assertEquals(1, ownership.offersFor(friend).size());
 
-        ownership.acceptOffer(friend, DEVICE);
+        ownership.shareWith(owner, DEVICE, "Friend");
 
         assertEquals(Answer.ALLOWED, access.check(DEVICE, Viewer.anonymous("friend-browser")));
         assertEquals(Set.of(owner, friend), ownership.admittedAccounts(DEVICE));
     }
 
     @Test
-    void anOfferToANameThatDoesNotExistSaysNothingAndDoesNothing() {
-        ownership.offer(owner, DEVICE, "nobody-by-this-name");
+    void aShareWithANameThatDoesNotExistSaysNothingAndDoesNothing() {
+        ownership.shareWith(owner, DEVICE, "nobody-by-this-name");
 
         assertTrue(ownership.sharesOf(owner, DEVICE).isEmpty());
     }
@@ -224,15 +221,25 @@ class SharingTest {
     // Onto the lists, without anybody having to say the identifier
 
     @Test
-    void anAcceptedOfferAppearsOnEveryBrowserOfTheAccount() {
+    void aShareByUsernameAppearsOnEveryBrowserOfTheRecipient() {
         accounts.link(friend, "friends-phone");
-        ownership.offer(owner, DEVICE, "friend");
-        assertFalse(clientDevices.devicesFor("friend-browser").contains(DEVICE), "not while only offered");
 
-        ownership.acceptOffer(friend, DEVICE);
+        ownership.shareWith(owner, DEVICE, "friend");
 
         assertEquals(List.of(DEVICE), clientDevices.devicesFor("friend-browser"));
         assertEquals(List.of(DEVICE), clientDevices.devicesFor("friends-phone"));
+    }
+
+    /** Hidden is hidden: the owner sharing again does not push it back. */
+    @Test
+    void sharingAgainDoesNotBringBackAHiddenDevice() {
+        ownership.shareWith(owner, DEVICE, "friend");
+        clientDevices.remove("friend-browser", DEVICE);
+
+        ownership.shareWith(owner, DEVICE, "friend");
+
+        assertTrue(clientDevices.devicesFor("friend-browser").isEmpty());
+        assertTrue(ownership.admittedAccounts(DEVICE).contains(friend), "still shared, only hidden");
     }
 
     @Test

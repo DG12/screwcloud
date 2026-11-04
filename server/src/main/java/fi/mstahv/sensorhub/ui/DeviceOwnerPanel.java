@@ -12,6 +12,8 @@ import com.vaadin.flow.component.textfield.TextField;
 
 import org.vaadin.firitin.layouts.Column;
 
+import com.flowingcode.vaadin.addons.relativetime.RelativeTime;
+
 import fi.mstahv.sensorhub.account.Accounts;
 import fi.mstahv.sensorhub.account.OneTimeCode;
 import fi.mstahv.sensorhub.account.OneTimeCodes;
@@ -30,7 +32,7 @@ import fi.mstahv.sensorhub.validation.Username;
  * mean something only above Open; and the handover last, because it is the one
  * that cannot be taken back.
  *
- * <p>Whatever widens who sees the device — a level change either way, an offer,
+ * <p>Whatever widens who sees the device — a level change either way, a share,
  * an invitation, a handover — asks for the passkey again first, see
  * {@link PasskeyConfirmation}. Narrowing it — withdrawing a share, cancelling a
  * handover — does not: an intruder at an open laptop gains nothing by it.
@@ -114,9 +116,8 @@ class DeviceOwnerPanel extends Section {
     }
 
     /**
-     * Who the device is shared with: by username, which waits until the recipient
-     * accepts it with a passkey, or by an invitation code for somebody without an
-     * account yet.
+     * Who the device is shared with: by username, at once onto the recipient's
+     * device list, or by an invitation code for somebody without an account yet.
      */
     private class Shares extends Section {
 
@@ -126,18 +127,19 @@ class DeviceOwnerPanel extends Section {
 
         Shares() {
             username.setMaxLength(Username.MAX_LENGTH);
-            Button offer = new Button("Offer", click -> {
+            Button share = new Button("Share", click -> {
                 if (!username.getValue().isBlank()) {
                     confirmation.then("Share " + deviceId + " with " + username.getValue().strip(),
-                            this::offer);
+                            this::share);
                 }
             });
             Button invite = new Button("Make an invitation code",
                     click -> confirmation.then("Make an invitation code for " + deviceId, this::invite));
-            HorizontalLayout byName = new HorizontalLayout(FlexComponent.Alignment.BASELINE, username, offer);
+            HorizontalLayout byName = new HorizontalLayout(FlexComponent.Alignment.BASELINE, username, share);
             add(new SectionHeading("Shared with"),
                     new Hint("Matters at Light and Strong: the accounts here see the readings too. "
-                            + "Whoever you share with accepts with a passkey."),
+                            + "Sharing by username puts the device on their list right away; "
+                            + "they can hide it or leave the share."),
                     rows, byName, invite, invitation);
             refresh();
         }
@@ -150,30 +152,29 @@ class DeviceOwnerPanel extends Section {
             }
             for (DeviceGrant grant : shares) {
                 String name = accounts.find(grant.getAccountId()).map(a -> a.getUsername()).orElse("?");
-                Button withdraw = new Button(grant.isAccepted() ? "Stop sharing" : "Withdraw", click -> {
+                Button withdraw = new Button("Stop sharing", click -> {
                     ownership.withdraw(ownerId, deviceId, grant.getAccountId());
                     refresh();
                 });
                 withdraw.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL);
                 rows.add(new HorizontalLayout(FlexComponent.Alignment.BASELINE, new Span(name),
-                        new SecondaryText(grant.isAccepted() ? "accepted" : "offered, not yet accepted"),
-                        withdraw));
+                        new SecondaryText("since"), new RelativeTime(grant.getAcceptedAt()), withdraw));
             }
         }
 
-        private void offer() {
+        private void share() {
             String name = username.getValue();
             if (name.isBlank()) {
                 return;
             }
-            ownership.offer(ownerId, deviceId, name);
+            ownership.shareWith(ownerId, deviceId, name);
             username.clear();
             /*
                The same sentence whether the name exists or not, so this form
                cannot be used to find out who has an account here.
             */
-            Notification.show("If " + name.strip() + " has an account, the offer is waiting for "
-                    + "them on their account page.");
+            Notification.show("If " + name.strip() + " has an account, the device is now on "
+                    + "their device list.");
             refresh();
         }
 

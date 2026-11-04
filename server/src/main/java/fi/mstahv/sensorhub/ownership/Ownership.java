@@ -240,22 +240,33 @@ public class Ownership {
     // Sharing
 
     /**
-     * Offers the device to an account by its username. The offer waits until the
-     * recipient accepts it signed in — the passkey moment the Light level asks for.
+     * Shares the device with an account by its username, at once: it is on the
+     * recipient's device lists the next time they look, and they can hide it
+     * there or leave the share from their account page. The owner confirmed it
+     * with a passkey, naming the recipient — that is the passkey moment the Light
+     * level asks for; nothing waits for the recipient.
+     *
+     * <p>Sharing again with somebody it is already shared with changes nothing,
+     * so a device the recipient has hidden from a list does not come back.
      *
      * <p>The caller gets no answer about whether the name exists: the form says
      * the same thing either way, so it cannot be used to find out who has an
      * account here.
      */
     @Transactional
-    public void offer(Long ownerId, String deviceId, String username) {
+    public void shareWith(Long ownerId, String deviceId, String username) {
         DeviceOwner owner = ownedRecord(ownerId, deviceId);
         accounts.find(username)
                 .filter(recipient -> !recipient.getId().equals(ownerId))
                 .filter(recipient -> grants.findByDeviceIdAndAccountId(owner.getDeviceId(),
                         recipient.getId()).isEmpty())
-                .ifPresent(recipient -> grants.save(
-                        new DeviceGrant(owner.getDeviceId(), recipient.getId(), clock.instant())));
+                .ifPresent(recipient -> {
+                    DeviceGrant grant = new DeviceGrant(owner.getDeviceId(), recipient.getId(),
+                            clock.instant());
+                    grant.accept(clock.instant());
+                    grants.save(grant);
+                    showOnBrowsersOf(recipient.getId(), owner.getDeviceId());
+                });
     }
 
     /** An invitation code; whoever enters it signed in gets the device shared with them. */
@@ -263,14 +274,6 @@ public class Ownership {
     public String invite(Long ownerId, String deviceId) {
         DeviceOwner owner = ownedRecord(ownerId, deviceId);
         return codes.issue(OneTimeCode.Purpose.SHARE, ownerId, owner.getDeviceId());
-    }
-
-    /** The offers waiting for this account, by device. */
-    @Transactional(readOnly = true)
-    public List<DeviceGrant> offersFor(Long accountId) {
-        return grants.findByAccountIdOrderByDeviceIdAsc(accountId).stream()
-                .filter(grant -> !grant.isAccepted())
-                .toList();
     }
 
     /** The devices shared with this account and accepted. */
@@ -281,22 +284,14 @@ public class Ownership {
                 .toList();
     }
 
-    /** Who the device is shared with or offered to, for its owner. */
+    /** Who the device is shared with, for its owner. */
     @Transactional(readOnly = true)
     public List<DeviceGrant> sharesOf(Long ownerId, String deviceId) {
         DeviceOwner owner = ownedRecord(ownerId, deviceId);
         return grants.findByDeviceIdOrderByOfferedAtAsc(owner.getDeviceId());
     }
 
-    @Transactional
-    public void acceptOffer(Long accountId, String deviceId) {
-        grants.findByDeviceIdAndAccountId(normalise(deviceId), accountId).ifPresent(grant -> {
-            grant.accept(clock.instant());
-            showOnBrowsersOf(accountId, grant.getDeviceId());
-        });
-    }
-
-    /** Declining an offer, or leaving a share, is the recipient's right as much as withdrawing it is the owner's. */
+    /** Leaving a share is the recipient's right as much as withdrawing it is the owner's. */
     @Transactional
     public void leave(Long accountId, String deviceId) {
         grants.findByDeviceIdAndAccountId(normalise(deviceId), accountId).ifPresent(grant -> {
@@ -356,8 +351,8 @@ public class Ownership {
     // The account's devices on its browsers' lists
 
     /**
-     * Puts a device the account has just gained — accepted, redeemed, handed
-     * over, built or claimed — on the device list of every browser the account
+     * Puts a device the account has just gained — shared with it, redeemed,
+     * handed over, built or claimed — on the device list of every browser the account
      * has, so nobody has to be told its identifier as well as given access.
      * A browser that already lists it is left as it is.
      */

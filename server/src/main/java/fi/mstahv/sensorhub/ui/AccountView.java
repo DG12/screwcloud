@@ -49,11 +49,10 @@ import fi.mstahv.sensorhub.store.DeviceSettingsStore;
  * <p>Then the browsers that belong to the account, and the code that adds
  * another without a passkey on it.
  *
- * <p>Removing a passkey, issuing that code, accepting a share and using a code
- * ask for a passkey again first ({@link PasskeyConfirmation}): each changes who
- * the account is or what it sees, and the session may be an old one on a screen
- * somebody else is now at. Accepting this way is also what makes the Light
- * level's "a passkey when the device is taken into use" literal.
+ * <p>Removing a passkey, issuing that code and using a code ask for a passkey
+ * again first ({@link PasskeyConfirmation}): each changes who the account is or
+ * what it sees, and the session may be an old one on a screen somebody else is
+ * now at.
  */
 @Route("account")
 @PageTitle("Account · ScrewCloud")
@@ -281,15 +280,15 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
     }
 
     /**
-     * Devices other accounts share with this one: offers to accept or decline,
-     * shares to leave, and the field for an invitation or a handover code.
+     * Devices other accounts share with this one, to leave, and the field for
+     * an invitation or a handover code.
      *
-     * <p>Accepting happens here, with the passkey asked for again at that moment:
-     * the once that the Light level asks for.
+     * <p>A share by username needs nothing from here: it is on the device list
+     * already. Redeeming a code asks for the passkey again at that moment — for
+     * an invitation, the once that the Light level asks for.
      */
     private class SharedWithYou extends Section {
 
-        private final Column offers = new Column();
         private final Column accepted = new Column();
         private final TextField code = new TextField("Have a code?");
 
@@ -301,32 +300,12 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
                     confirmation.then("Use the code " + code.getValue().strip(), this::redeem);
                 }
             });
-            add(new SectionHeading("Shared with you"), offers, accepted,
+            add(new SectionHeading("Shared with you"), accepted,
                     new HorizontalLayout(FlexComponent.Alignment.BASELINE, code, use));
         }
 
         void refresh() {
-            offers.removeAll();
             accepted.removeAll();
-            for (DeviceGrant offer : ownership.offersFor(account.getId())) {
-                String deviceId = offer.getDeviceId();
-                String from = ownership.ownerNameOf(deviceId).orElse("?");
-                Button accept = new Button("Accept", click -> confirmation.then(
-                        "Accept " + deviceSettings.displayNameFor(deviceId) + " from " + from, () -> {
-                            ownership.acceptOffer(account.getId(), deviceId);
-                            Notification.show(deviceId + " is shared with you, and on your device list");
-                            refresh();
-                        }));
-                accept.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SMALL);
-                Button decline = new Button("Decline", click -> {
-                    ownership.leave(account.getId(), deviceId);
-                    refresh();
-                });
-                decline.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL);
-                offers.add(new HorizontalLayout(FlexComponent.Alignment.BASELINE,
-                        new Span(from + " offers " + deviceSettings.displayNameFor(deviceId)),
-                        accept, decline));
-            }
             for (DeviceGrant share : ownership.sharedWith(account.getId())) {
                 String deviceId = share.getDeviceId();
                 Button leave = new Button("Leave", click -> {
@@ -340,8 +319,8 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
                         new SecondaryText("from " + ownership.ownerNameOf(deviceId).orElse("?")),
                         leave));
             }
-            if (offers.getComponentCount() == 0 && accepted.getComponentCount() == 0) {
-                offers.add(new SecondaryText("Nothing yet."));
+            if (accepted.getComponentCount() == 0) {
+                accepted.add(new SecondaryText("Nothing yet."));
             }
         }
 
