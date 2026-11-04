@@ -81,6 +81,8 @@ public class FirmwareBuildView extends NavigationView {
     private final ClientDeviceStore clientDevices;
     private final DeviceSettingsStore deviceSettings;
     private final CurrentAccount currentAccount;
+    private final Ownership ownership;
+    private final PasskeyConfirmation confirmation;
 
     /** This browser's token, or null until the browser has answered. */
     private String clientId;
@@ -91,7 +93,8 @@ public class FirmwareBuildView extends NavigationView {
 
     public FirmwareBuildView(FirmwareBuilds builds, DeviceIdSuggester deviceIds,
                              ClientDeviceStore clientDevices, DeviceSettingsStore deviceSettings,
-                             CurrentAccount currentAccount) {
+                             CurrentAccount currentAccount, Ownership ownership,
+                             PasskeyConfirmation confirmation) {
         /*
            The arrow carries "Devices" as its accessible name rather than as
            text: the destination has to be said, but not shown. The same wording
@@ -103,6 +106,8 @@ public class FirmwareBuildView extends NavigationView {
         this.clientDevices = clientDevices;
         this.deviceSettings = deviceSettings;
         this.currentAccount = currentAccount;
+        this.ownership = ownership;
+        this.confirmation = confirmation;
 
         if (!builds.isAvailable()) {
             add(new Unavailable());
@@ -307,6 +312,24 @@ public class FirmwareBuildView extends NavigationView {
                to do is the right weight for that.
             */
             boolean existing = deviceIds.isTaken(request.deviceId());
+            /*
+               Rebuilding a device the account owns replaces its key — and a
+               plain rebuild drops encryption and lowers it to Open, at once,
+               before anything is flashed. Either can cut the real device off,
+               so the passkey is asked for again first. A first build for a
+               free identifier gives nothing away and goes straight on.
+            */
+            Long signedIn = currentAccount.id().orElse(null);
+            if (signedIn != null && ownership.ownerOf(request.deviceId()).filter(signedIn::equals).isPresent()) {
+                confirmation.then("Build new firmware for " + request.deviceId()
+                        + (request.encrypt() ? ", with a new key" : ", without encryption"),
+                        () -> build(request, existing));
+            } else {
+                build(request, existing);
+            }
+        }
+
+        private void build(FirmwareRequest request, boolean existing) {
             try {
                 show(builds.submit(request, clientId, currentAccount.id().orElse(null)), existing);
             } catch (Ownership.OwnedByAnother taken) {

@@ -69,6 +69,7 @@ public class DeviceSettingsView extends NavigationView
     private final Ownership ownership;
     private final Accounts accounts;
     private final DeviceKeys keys;
+    private final PasskeyConfirmation confirmation;
     private final SecondaryText identifier = new SecondaryText();
     private final SecondaryText owner = new SecondaryText();
     private final SettingsForm form = new SettingsForm();
@@ -78,7 +79,8 @@ public class DeviceSettingsView extends NavigationView
 
     public DeviceSettingsView(DeviceSettingsStore settings, DeviceAccess access,
                               CurrentAccount currentAccount, Ownership ownership,
-                              Accounts accounts, DeviceKeys keys) {
+                              Accounts accounts, DeviceKeys keys,
+                              PasskeyConfirmation confirmation) {
         /*
            Up from here is the device's measurements, a parameterised route — the
            parameter reaches the arrow in setParameter, where the URL hands it
@@ -91,6 +93,7 @@ public class DeviceSettingsView extends NavigationView
         this.ownership = ownership;
         this.accounts = accounts;
         this.keys = keys;
+        this.confirmation = confirmation;
         add(identifier, owner, form, ownerPanel);
     }
 
@@ -119,7 +122,8 @@ public class DeviceSettingsView extends NavigationView
                 .map(name -> "Owned by " + name + (keys.isEncrypted(deviceId) ? " · encrypted" : ""))
                 .orElse(""));
         if (ownerId.isPresent() && ownerId.get().equals(signedIn)) {
-            ownerPanel.add(new DeviceOwnerPanel(ownership, accounts, keys, signedIn, deviceId));
+            ownerPanel.add(new DeviceOwnerPanel(ownership, accounts, keys, confirmation, signedIn,
+                    deviceId));
         }
     }
 

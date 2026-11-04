@@ -99,6 +99,24 @@ public class Passkey {
         return lastUsed;
     }
 
+    byte[] getCredentialId() {
+        return credentialId;
+    }
+
+    byte[] getPublicKey() {
+        return publicKey;
+    }
+
+    long getSignatureCount() {
+        return signatureCount;
+    }
+
+    /** A re-authentication used this passkey; the same bookkeeping a sign-in does. */
+    void used(long newSignatureCount, Instant at) {
+        signatureCount = newSignatureCount;
+        lastUsed = at;
+    }
+
     /** Copies Spring Security's view of the credential onto this row. */
     void update(CredentialRecord record) {
         credentialId = record.getCredentialId().getBytes();

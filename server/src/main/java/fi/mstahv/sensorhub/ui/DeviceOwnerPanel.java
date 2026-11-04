@@ -29,20 +29,27 @@ import fi.mstahv.sensorhub.validation.Username;
  * it is the question the other two answer details of; then the shares, which
  * mean something only above Open; and the handover last, because it is the one
  * that cannot be taken back.
+ *
+ * <p>Whatever widens who sees the device — a level change either way, an offer,
+ * an invitation, a handover — asks for the passkey again first, see
+ * {@link PasskeyConfirmation}. Narrowing it — withdrawing a share, cancelling a
+ * handover — does not: an intruder at an open laptop gains nothing by it.
  */
 class DeviceOwnerPanel extends Section {
 
     private final Ownership ownership;
     private final Accounts accounts;
     private final DeviceKeys keys;
+    private final PasskeyConfirmation confirmation;
     private final Long ownerId;
     private final String deviceId;
 
-    DeviceOwnerPanel(Ownership ownership, Accounts accounts, DeviceKeys keys, Long ownerId,
-                     String deviceId) {
+    DeviceOwnerPanel(Ownership ownership, Accounts accounts, DeviceKeys keys,
+                     PasskeyConfirmation confirmation, Long ownerId, String deviceId) {
         this.ownership = ownership;
         this.accounts = accounts;
         this.keys = keys;
+        this.confirmation = confirmation;
         this.ownerId = ownerId;
         this.deviceId = deviceId;
         add(new Level(), new Shares(), new Handover());
@@ -66,7 +73,12 @@ class DeviceOwnerPanel extends Section {
             boolean encrypted = keys.isEncrypted(deviceId);
             level.setItemEnabledProvider(choice -> encrypted || !choice.restricted());
             level.addValueChangeListener(change -> explain());
-            apply.addClickListener(click -> change());
+            /*
+               Lowering is the dangerous direction, raising the one that cuts
+               browsers off; either is the owner's decision, so both ask.
+            */
+            apply.addClickListener(click -> confirmation.then(
+                    "Change who sees " + deviceId + " to " + level.getValue().caption(), this::change));
             add(new SectionHeading("Access"), level, consequence, apply);
             if (!encrypted) {
                 add(new Hint(keys.awaitsFirstSealedPacket(deviceId)
@@ -114,8 +126,14 @@ class DeviceOwnerPanel extends Section {
 
         Shares() {
             username.setMaxLength(Username.MAX_LENGTH);
-            Button offer = new Button("Offer", click -> offer());
-            Button invite = new Button("Make an invitation code", click -> invite());
+            Button offer = new Button("Offer", click -> {
+                if (!username.getValue().isBlank()) {
+                    confirmation.then("Share " + deviceId + " with " + username.getValue().strip(),
+                            this::offer);
+                }
+            });
+            Button invite = new Button("Make an invitation code",
+                    click -> confirmation.then("Make an invitation code for " + deviceId, this::invite));
             HorizontalLayout byName = new HorizontalLayout(FlexComponent.Alignment.BASELINE, username, offer);
             add(new SectionHeading("Shared with"),
                     new Hint("Matters at Light and Strong: the accounts here see the readings too. "
@@ -199,7 +217,9 @@ class DeviceOwnerPanel extends Section {
                         state.add(new SecondaryText("A handover code is waiting, until "
                                 + TimeText.dayAndTime(until) + "."), cancel);
                     },
-                    () -> state.add(new Button("Make a handover code", click -> start())));
+                    () -> state.add(new Button("Make a handover code", click -> confirmation.then(
+                            "Make a code that hands " + deviceId + " to another account",
+                            this::start))));
         }
 
         private void start() {

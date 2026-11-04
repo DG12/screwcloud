@@ -2359,6 +2359,14 @@ others share. See [user-authentication.md](user-authentication.md).
 - **Sharing** is by an invitation code or by username — an offer that waits until
   the recipient accepts it signed in. **Handing a device over** is a code that is
   good for a day.
+- **The passkey again before giving anything away.** Sharing, an invitation, a
+  handover, a change of access level, rebuilding an owned device, a code for
+  another browser, removing a passkey, accepting a share and releasing a device
+  each ask for a passkey — with the fingerprint, face or PIN behind it — at that
+  moment, not only when the session began. A dialog says first what is being
+  confirmed. Done with
+  [passkey-reauthentication](https://github.com/viritin/passkey-reauthentication),
+  over Vaadin's own connection, against the same passkeys signing in uses.
 
 Passkeys belong to a host name, so a server needs to be told the one people open:
 

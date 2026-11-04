@@ -22,6 +22,19 @@
 >   admits; anybody else is sent to its page, which says why.
 > - **The administrator's page** is `/admin`, for accounts named in
 >   `sensorhub.admin.usernames`.
+>
+> **Added after the build: the passkey again, at the moment it matters.** A
+> session signed in with a passkey proves who opened it, not who is at the
+> screen now — a laptop left open at the cottage. So everything that widens who
+> sees a device or the account asks for the passkey again, with user
+> verification required: a level change, an offer, an invitation, a handover, a
+> rebuild of an owned device, a browser link code, removing a passkey, accepting
+> or redeeming a share, and an administrator's release. Narrowing — withdrawing
+> a share, cancelling a handover, leaving — does not ask. Accepting this way is
+> what makes Light's "a passkey when it is taken into use" literal. Built on
+> `in.virit:passkey-reauthentication` (WebAuthn4J over Vaadin's connection, no
+> extra endpoints, the session untouched); `PasskeyConfirmationUiTest` answers
+> with a software ES256 authenticator, so the real verification runs.
 
 ## The requirements as understood
 

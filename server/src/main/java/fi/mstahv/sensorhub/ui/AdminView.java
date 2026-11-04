@@ -31,7 +31,8 @@ import fi.mstahv.sensorhub.validation.DeviceId;
  * <p>Administrators are named in the server's configuration, not granted here,
  * and this page needs a passkey in the session like the Strong level does. It
  * looks a device up first and says whose it is before offering the button, so
- * that a typo releases nothing.
+ * that a typo releases nothing, and asks for the passkey again before
+ * releasing, see {@link PasskeyConfirmation}.
  */
 @Route("admin")
 @PageTitle("Administration · ScrewCloud")
@@ -43,15 +44,18 @@ public class AdminView extends NavigationView implements BeforeEnterObserver {
     private final Ownership ownership;
     private final DeviceKeys keys;
     private final CurrentAccount currentAccount;
+    private final PasskeyConfirmation confirmation;
 
     private final TextField deviceId = new TextField("Device ID");
     private final Section found = new Section();
 
-    public AdminView(Ownership ownership, DeviceKeys keys, CurrentAccount currentAccount) {
+    public AdminView(Ownership ownership, DeviceKeys keys, CurrentAccount currentAccount,
+                     PasskeyConfirmation confirmation) {
         super("Administration", AccountView.class, "Account");
         this.ownership = ownership;
         this.keys = keys;
         this.currentAccount = currentAccount;
+        this.confirmation = confirmation;
         deviceId.setMaxLength(DeviceId.MAX_LENGTH);
         deviceId.setWidth("8rem");
         Button look = new Button("Look up", click -> lookUp());
@@ -75,13 +79,14 @@ public class AdminView extends NavigationView implements BeforeEnterObserver {
         found.removeAll();
         String id = deviceId.getValue().strip().toUpperCase();
         ownership.ownerNameOf(id).ifPresentOrElse(owner -> {
-            Button release = new Button("Release " + id + " from " + owner, click -> {
-                String admin = currentAccount.get().map(a -> a.getUsername()).orElse("?");
-                if (ownership.release(id, admin)) {
-                    Notification.show(id + " released");
-                }
-                found.removeAll();
-            });
+            Button release = new Button("Release " + id + " from " + owner,
+                    click -> confirmation.then("Release " + id + " from " + owner, () -> {
+                        String admin = currentAccount.get().map(a -> a.getUsername()).orElse("?");
+                        if (ownership.release(id, admin)) {
+                            Notification.show(id + " released");
+                        }
+                        found.removeAll();
+                    }));
             release.addThemeVariants(ButtonVariant.LUMO_ERROR);
             found.add(new Paragraph(id + " belongs to " + owner + ", access "
                     + ownership.levelOf(id).caption()

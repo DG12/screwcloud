@@ -48,6 +48,12 @@ import fi.mstahv.sensorhub.store.DeviceSettingsStore;
  *
  * <p>Then the browsers that belong to the account, and the code that adds
  * another without a passkey on it.
+ *
+ * <p>Removing a passkey, issuing that code, accepting a share and using a code
+ * ask for a passkey again first ({@link PasskeyConfirmation}): each changes who
+ * the account is or what it sees, and the session may be an old one on a screen
+ * somebody else is now at. Accepting this way is also what makes the Light
+ * level's "a passkey when the device is taken into use" literal.
  */
 @Route("account")
 @PageTitle("Account · ScrewCloud")
@@ -60,6 +66,7 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
     private final CurrentAccount currentAccount;
     private final Ownership ownership;
     private final DeviceSettingsStore deviceSettings;
+    private final PasskeyConfirmation confirmation;
 
     private final Span signedInAs = new Span();
     private final Passkeys passkeys = new Passkeys();
@@ -71,12 +78,13 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
     private String clientId;
 
     public AccountView(Accounts accounts, CurrentAccount currentAccount, Ownership ownership,
-                       DeviceSettingsStore deviceSettings) {
+                       DeviceSettingsStore deviceSettings, PasskeyConfirmation confirmation) {
         super("Account", DeviceListView.class, "Devices");
         this.accounts = accounts;
         this.currentAccount = currentAccount;
         this.ownership = ownership;
         this.deviceSettings = deviceSettings;
+        this.confirmation = confirmation;
         Button signOut = new Button("Sign out", click -> currentAccount.signOut());
         add(new Paragraph(signedInAs), devices, shared, passkeys, browsers, signOut);
     }
@@ -147,12 +155,14 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
                 if (passkey.lastUsed() != null) {
                     add(new SecondaryText("used"), new RelativeTime(passkey.lastUsed()));
                 }
-                Button remove = new Button("Remove", click -> {
-                    if (accounts.removePasskey(account.getId(), passkey.id())) {
-                        Notification.show("Passkey removed");
-                    }
-                    refresh();
-                });
+                Button remove = new Button("Remove", click -> confirmation.then(
+                        "Remove the passkey " + (passkey.label() == null ? "" : "\"" + passkey.label() + "\""),
+                        () -> {
+                            if (accounts.removePasskey(account.getId(), passkey.id())) {
+                                Notification.show("Passkey removed");
+                            }
+                            refresh();
+                        }));
                 remove.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL);
                 remove.setEnabled(removable);
                 add(remove);
@@ -173,7 +183,8 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
         private final Column code = new Column();
 
         Browsers() {
-            Button issue = new Button("Get a code for another browser", click -> issueCode());
+            Button issue = new Button("Get a code for another browser", click -> confirmation.then(
+                    "Let another browser into this account", this::issueCode));
             add(new SectionHeading("Browsers"),
                     new Hint("Browsers that belong to this account see its devices, including the "
                             + "ones shared with it."),
@@ -273,7 +284,7 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
      * Devices other accounts share with this one: offers to accept or decline,
      * shares to leave, and the field for an invitation or a handover code.
      *
-     * <p>Accepting happens here, in a session signed in with a passkey, which is
+     * <p>Accepting happens here, with the passkey asked for again at that moment:
      * the once that the Light level asks for.
      */
     private class SharedWithYou extends Section {
@@ -285,7 +296,11 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
         SharedWithYou() {
             code.setWidth("14rem");
             code.setHelperText("An invitation to a device, or a handover");
-            Button use = new Button("Use the code", click -> redeem());
+            Button use = new Button("Use the code", click -> {
+                if (!code.getValue().isBlank()) {
+                    confirmation.then("Use the code " + code.getValue().strip(), this::redeem);
+                }
+            });
             add(new SectionHeading("Shared with you"), offers, accepted,
                     new HorizontalLayout(FlexComponent.Alignment.BASELINE, code, use));
         }
@@ -296,11 +311,12 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
             for (DeviceGrant offer : ownership.offersFor(account.getId())) {
                 String deviceId = offer.getDeviceId();
                 String from = ownership.ownerNameOf(deviceId).orElse("?");
-                Button accept = new Button("Accept", click -> {
-                    ownership.acceptOffer(account.getId(), deviceId);
-                    Notification.show(deviceId + " is shared with you");
-                    refresh();
-                });
+                Button accept = new Button("Accept", click -> confirmation.then(
+                        "Accept " + deviceSettings.displayNameFor(deviceId) + " from " + from, () -> {
+                            ownership.acceptOffer(account.getId(), deviceId);
+                            Notification.show(deviceId + " is shared with you");
+                            refresh();
+                        }));
                 accept.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SMALL);
                 Button decline = new Button("Decline", click -> {
                     ownership.leave(account.getId(), deviceId);
