@@ -34,6 +34,10 @@ build system to learn. The code is commented throughout for somebody who means t
 alter it rather than admire it — including the parts that took two attempts, and
 why the first one was wrong.
 
+**Suomeksi metsästysseuroille:** [Lahtivajan lämpömittari
+metsästysseuralle](docs/metsastysseura/opas.md) — ostoslista hintoineen,
+käyttöönotto ja riiputuslaskurin käyttö, ilman teknistä taustaa.
+
 **Plain by default, sealed and signed in when it matters.** A device built on
 the server's firmware page can encrypt and sign every packet, and an account
 signed in to with a passkey — no password — owns such devices and decides who
