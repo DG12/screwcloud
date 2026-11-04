@@ -509,3 +509,12 @@ section {
   */
   align-self: stretch;
 }
+
+/*
+   The column stretches its children, which is right for a grid or a hint and
+   wrong for a button: on a desktop "Sign in with a passkey" became a bar the
+   width of the page. A button directly in a section keeps its own width.
+*/
+section > vaadin-button {
+  align-self: flex-start;
+}
