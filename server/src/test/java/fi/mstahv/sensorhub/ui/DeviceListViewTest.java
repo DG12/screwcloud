@@ -113,7 +113,7 @@ class DeviceListViewTest {
     void theFormDoesNotOpenComplaining(@Autowired BrowserlessUIContext ui) {
         openFrontPage(ui);
 
-        var field = ui.findTextField().withPlaceholder("Device ID").component();
+        var field = ui.findTextField().withPlaceholder("Device ID or code").component();
         assertFalse(field.isInvalid(), "nothing has been typed, so nothing is wrong yet");
         assertTrue(field.isRequiredIndicatorVisible(), "and this is what asks for it");
     }
@@ -126,12 +126,12 @@ class DeviceListViewTest {
     void clearingTheIdentifierAgainIsReported(@Autowired BrowserlessUIContext ui) {
         openFrontPage(ui);
 
-        ui.findTextField().withPlaceholder("Device ID").setValue("LAHT");
-        ui.findTextField().withPlaceholder("Device ID").setValue("");
+        ui.findTextField().withPlaceholder("Device ID or code").setValue("LAHT");
+        ui.findTextField().withPlaceholder("Device ID or code").setValue("");
 
-        var field = ui.findTextField().withPlaceholder("Device ID").component();
+        var field = ui.findTextField().withPlaceholder("Device ID or code").component();
         assertTrue(field.isInvalid(), "a value the reader removed is a mistake worth naming");
-        assertEquals("Give the device identifier", field.getErrorMessage());
+        assertEquals("Give a device ID or a code", field.getErrorMessage());
     }
 
     /*
@@ -149,11 +149,12 @@ class DeviceListViewTest {
     void anImpossibleIdentifierIsRefusedAtTheField(@Autowired BrowserlessUIContext ui) {
         openFrontPage(ui);
 
-        ui.findTextField().withPlaceholder("Device ID").setValue("A-B");
+        ui.findTextField().withPlaceholder("Device ID or code").setValue("A-B");
 
-        var field = ui.findTextField().withPlaceholder("Device ID").component();
+        var field = ui.findTextField().withPlaceholder("Device ID or code").component();
         assertTrue(field.isInvalid(), "The field should say the identifier cannot exist");
-        assertEquals("A device identifier is 1 to 4 letters or digits", field.getErrorMessage());
+        assertEquals("A device ID is 1 to 4 letters or digits; a code is 10 characters",
+                field.getErrorMessage());
         assertFalse(ui.findButton().withText("Add").component().isEnabled());
         assertTrue(listedDevices(ui).isEmpty());
     }
@@ -298,7 +299,7 @@ class DeviceListViewTest {
     }
 
     private static void add(BrowserlessUIContext ui, String deviceId) {
-        ui.findTextField().withPlaceholder("Device ID").setValue(deviceId);
+        ui.findTextField().withPlaceholder("Device ID or code").setValue(deviceId);
         ui.findButton().withText("Add").click();
     }
 

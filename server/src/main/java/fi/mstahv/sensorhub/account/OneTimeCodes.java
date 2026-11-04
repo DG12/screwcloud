@@ -146,6 +146,20 @@ public class OneTimeCodes {
         return typed.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
     }
 
+    /**
+     * Whether what was typed has the shape of a code for this purpose: the right
+     * number of the alphabet's characters, in any case and grouping. Says nothing
+     * about whether such a code was ever issued.
+     */
+    public static boolean hasShapeOf(Purpose purpose, String typed) {
+        if (typed == null) {
+            return false;
+        }
+        String code = normalise(typed);
+        return code.length() == length(purpose)
+                && code.chars().allMatch(c -> ALPHABET.indexOf(c) >= 0);
+    }
+
     static String hash(String code) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")

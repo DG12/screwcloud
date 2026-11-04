@@ -14,7 +14,6 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
-import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
 import com.vaadin.flow.router.PageTitle;
@@ -280,28 +279,18 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
     }
 
     /**
-     * Devices other accounts share with this one, to leave, and the field for
-     * an invitation or a handover code.
+     * Devices other accounts share with this one, to leave.
      *
-     * <p>A share by username needs nothing from here: it is on the device list
-     * already. Redeeming a code asks for the passkey again at that moment — for
-     * an invitation, the once that the Light level asks for.
+     * <p>Nothing to accept or type here: a share by username is on the device
+     * list already, and an invitation or handover code goes into the front
+     * page's field, where a reader holding one would look.
      */
     private class SharedWithYou extends Section {
 
         private final Column accepted = new Column();
-        private final TextField code = new TextField("Have a code?");
 
         SharedWithYou() {
-            code.setWidth("14rem");
-            code.setHelperText("An invitation to a device, or a handover");
-            Button use = new Button("Use the code", click -> {
-                if (!code.getValue().isBlank()) {
-                    confirmation.then("Use the code " + code.getValue().strip(), this::redeem);
-                }
-            });
-            add(new SectionHeading("Shared with you"), accepted,
-                    new HorizontalLayout(FlexComponent.Alignment.BASELINE, code, use));
+            add(new SectionHeading("Shared with you"), accepted);
         }
 
         void refresh() {
@@ -322,29 +311,6 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
             if (accepted.getComponentCount() == 0) {
                 accepted.add(new SecondaryText("Nothing yet."));
             }
-        }
-
-        private void redeem() {
-            ownership.redeem(account.getId(), code.getValue()).ifPresentOrElse(redeemed -> {
-                code.clear();
-                code.setInvalid(false);
-                if (redeemed.nowOwner()) {
-                    /*
-                       The previous owner downloaded a firmware image with the
-                       current key in it. A rebuild issues a new one.
-                    */
-                    Notification.show(redeemed.deviceId() + " is yours now. Build its firmware "
-                            + "again with encryption to give it a key the previous owner never had.",
-                            10000, Notification.Position.MIDDLE);
-                } else {
-                    Notification.show(redeemed.deviceId() + " is shared with you, and on your device list");
-                }
-                devices.refresh();
-                refresh();
-            }, () -> {
-                code.setInvalid(true);
-                code.setErrorMessage("That code does not work. It may have been used or expired.");
-            });
         }
     }
 

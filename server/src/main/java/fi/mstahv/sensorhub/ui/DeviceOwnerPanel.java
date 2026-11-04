@@ -182,7 +182,7 @@ class DeviceOwnerPanel extends Section {
             String code = ownership.invite(ownerId, deviceId);
             invitation.removeAll();
             invitation.add(new CodeText(code), new Hint("Give this to the person to share with. "
-                    + "They enter it on their account page, signed in, within "
+                    + "Signed in, they enter it where devices are added on the front page, within "
                     + OneTimeCodes.lifetime(OneTimeCode.Purpose.SHARE).toDays()
                     + " days. It works once."));
         }
@@ -201,8 +201,9 @@ class DeviceOwnerPanel extends Section {
 
         Handover() {
             add(new SectionHeading("Hand over"),
-                    new Hint("Makes another account the owner. They enter the code on their "
-                            + "account page, signed in. You lose the device and its shares end."),
+                    new Hint("Makes another account the owner. Signed in, they enter the code "
+                            + "where devices are added on the front page. You lose the device and "
+                            + "its shares end."),
                     state);
             refresh();
         }

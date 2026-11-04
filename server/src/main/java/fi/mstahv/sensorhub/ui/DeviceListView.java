@@ -31,7 +31,9 @@ import fi.mstahv.sensorhub.store.ClientDeviceStore;
 import fi.mstahv.sensorhub.store.DeviceSettingsStore;
 import fi.mstahv.sensorhub.store.MeasurementStore;
 import fi.mstahv.sensorhub.updates.DeviceUpdates;
-import fi.mstahv.sensorhub.validation.DeviceId;
+import fi.mstahv.sensorhub.ownership.Ownership;
+import fi.mstahv.sensorhub.validation.DeviceIdOrCode;
+import fi.mstahv.sensorhub.validation.DeviceIdOrCodeValidator;
 import org.vaadin.firitin.form.BeanValidationForm;
 
 /**
@@ -67,6 +69,8 @@ public class DeviceListView extends VerticalLayout {
     private final AccountLink account;
     private final DeviceAccess access;
     private final CurrentAccount currentAccount;
+    private final Ownership ownership;
+    private final PasskeyConfirmation confirmation;
     /*
        A plain element with a grid in the stylesheet, replacing a wrapping row.
        The difference shows at every width at once: grid's auto-fill decides how
@@ -84,19 +88,23 @@ public class DeviceListView extends VerticalLayout {
     /**
      * The only thing this page asks for, and the rules about it.
      *
-     * <p>{@link DeviceId} is the same constraint the store's {@code add} and every
-     * table holding an identifier carry. Written here as well not to repeat the rule
-     * but to reach it: this is what lets the field say "1 to 4 letters or digits"
-     * while it is being typed, instead of the store saying it afterwards.
+     * <p>A device identifier — the {@code @DeviceId} the store's {@code add} and
+     * every table holding an identifier carry — or a code somebody gave the
+     * reader with a device: an invitation, or a handover. One field for both,
+     * because both mean "put this device on my list", and a reader holding a code
+     * should not have to know there is an account page to take it to. Written
+     * here as a constraint so that the field says what it takes while it is being
+     * typed, instead of a toast saying it afterwards.
      */
-    record NewDevice(@NotBlank(message = "Give the device identifier") @DeviceId String deviceId) {
+    record NewDevice(@NotBlank(message = "Give a device ID or a code") @DeviceIdOrCode String deviceId) {
     }
 
     public DeviceListView(MeasurementStore measurements, ClientDeviceStore clientDevices,
                           ClientActivityStore activity, DeviceSettingsStore deviceSettings,
                           WebPushService webPush, ConnectionMonitor connections,
                           DeviceUpdates updates, Accounts accounts, CurrentAccount currentAccount,
-                          DeviceAccess access) {
+                          DeviceAccess access, Ownership ownership,
+                          PasskeyConfirmation confirmation) {
         this.measurements = measurements;
         this.clientDevices = clientDevices;
         this.activity = activity;
@@ -107,6 +115,8 @@ public class DeviceListView extends VerticalLayout {
         this.account = new AccountLink(accounts, currentAccount);
         this.access = access;
         this.currentAccount = currentAccount;
+        this.ownership = ownership;
+        this.confirmation = confirmation;
         // The grid itself is in the stylesheet; see "The front page's device cards".
         deviceCards.addClassName("device-grid");
 
@@ -177,7 +187,7 @@ public class DeviceListView extends VerticalLayout {
             // One section of the page, not the page.
             asSection();
 
-            deviceId.setPlaceholder("Device ID");
+            deviceId.setPlaceholder("Device ID or code");
             /*
                By hand, unlike the other forms here: @DeviceId is a constraint of
                this application's own, and the binder only passes on the ones whose
@@ -185,8 +195,8 @@ public class DeviceListView extends VerticalLayout {
                annotation sizes the columns these identifiers are stored in, which
                are wider.
             */
-            deviceId.setMaxLength(DeviceId.MAX_LENGTH);
-            deviceId.setWidth("10rem");
+            deviceId.setMaxLength(DeviceIdOrCode.MAX_LENGTH);
+            deviceId.setWidth("12rem");
 
             setSaveCaption("Add");
             setSavedHandler(this::add);
@@ -196,6 +206,10 @@ public class DeviceListView extends VerticalLayout {
         private void add(NewDevice device) {
             if (clientId == null) {
                 return;  // the token has not come back from the browser yet
+            }
+            if (DeviceIdOrCodeValidator.isCode(device.deviceId())) {
+                useCode(device.deviceId());
+                return;
             }
             String added = clientDevices.add(clientId, device.deviceId());
             /*
@@ -210,6 +224,43 @@ public class DeviceListView extends VerticalLayout {
             setEntity(new NewDevice(""));
             Notification.show("Device %s added".formatted(added));
             refresh();
+        }
+
+        /**
+         * An invitation or a handover, redeemed for the signed-in account, after
+         * its passkey confirms it. The device then is on this browser's list —
+         * and every other browser of the account — by {@link Ownership}'s doing.
+         */
+        private void useCode(String typed) {
+            Long signedIn = currentAccount.id().orElse(null);
+            if (signedIn == null) {
+                deviceId.setInvalid(true);
+                deviceId.setErrorMessage("A code is for an account: sign in or create one "
+                        + "above, then enter the code here.");
+                return;
+            }
+            confirmation.then("Use the code " + typed.strip(), () ->
+                    ownership.redeem(signedIn, typed).ifPresentOrElse(redeemed -> {
+                        setEntity(new NewDevice(""));
+                        // In case this browser is not (yet) one of the account's.
+                        clientDevices.add(clientId, redeemed.deviceId());
+                        if (redeemed.nowOwner()) {
+                            /*
+                               The previous owner downloaded a firmware image with
+                               the current key in it. A rebuild issues a new one.
+                            */
+                            Notification.show(redeemed.deviceId() + " is yours now. Build its "
+                                    + "firmware again with encryption to give it a key the "
+                                    + "previous owner never had.", 10000, Notification.Position.MIDDLE);
+                        } else {
+                            Notification.show(redeemed.deviceId() + " is shared with you");
+                        }
+                        refresh();
+                    }, () -> {
+                        deviceId.setInvalid(true);
+                        deviceId.setErrorMessage("That code does not work. It may have been used "
+                                + "or expired.");
+                    }));
         }
 
         @Override
@@ -232,7 +283,8 @@ public class DeviceListView extends VerticalLayout {
                     FirmwareBuildView.class);
 
             return new Section(new SectionHeading("Add a device"), form,
-                    new Hint("The same 4 characters as DEVICE_ID in config.h"),
+                    new Hint("The same 4 characters as DEVICE_ID in config.h — or the code "
+                            + "somebody gave you to share or hand over a device."),
                     build);
         }
     }

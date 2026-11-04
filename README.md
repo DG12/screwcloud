@@ -2373,7 +2373,8 @@ others share. See [user-authentication.md](user-authentication.md).
   of the accounts you share it with) and *Strong* (as Light, and only after
   signing in with a passkey; its notifications say nothing about which device).
 - **Sharing** is by username — on the recipient's device list at once, to hide
-  or leave if they don't want it — or by an invitation code. **Handing a device over** is a code that is
+  or leave if they don't want it — or by an invitation code. An invitation or
+  handover code goes into the same field on the front page as a device ID. **Handing a device over** is a code that is
   good for a day.
 - **The account's devices come to its lists by themselves.** A share by username,
   an invitation or handover redeemed, a device built or claimed: it appears on
