@@ -34,9 +34,14 @@ build system to learn. The code is commented throughout for somebody who means t
 alter it rather than admire it — including the parts that took two attempts, and
 why the first one was wrong.
 
+**Plain by default, sealed and signed in when it matters.** A device built on
+the server's firmware page can encrypt and sign every packet, and an account
+signed in to with a passkey — no password — owns such devices and decides who
+sees them. Both are optional; see [Security, in short](#security-in-short).
+
 **You do not need a server to start.** A public one runs at `r.pakast.in` and the
 sketches point at it out of the box, so the first reading arrives before you have
-decided whether you like any of this. It is free, unauthenticated and offered
+decided whether you like any of this. It is free, needs no sign-up and is offered
 exactly as it is — see [Demo server](#demo-server) — and your own is a Spring Boot
 jar and a PostgreSQL for when you want one.
 
@@ -89,6 +94,67 @@ Apple has hidden that well. There is an illustrated walk-through of the whole
 path, from Safari to a phone that buzzes before the meat is over-hung:
 [Getting a notification on an iPhone](docs/iphone-notifications.md). Android
 users can skim it; the in-app half applies to them as it stands.
+
+## Security, in short
+
+**Light, optional, and in two independent parts** — encrypted packets between
+a device and the server, and accounts signed in to with passkeys in the browser.
+Neither is needed: a device built in the Arduino IDE and a browser that never
+signs in work exactly as they always have. Both exist because readings now
+drive alerts and degree-day counters, and somebody's temperatures say whether
+anybody is at the cottage.
+
+**Plain, as before.** Version 1 and 2 packets are clear UDP. Anyone who knows a
+`DEVICE_ID` sees its readings, and anyone can send readings claiming to be it.
+The device list in a browser is a convenience, not access control. Fine for a
+sensor in the shed and for the demo server; not for anything you would mind
+being read or forged.
+
+**Encrypted packets** — Pico 2 W and ESP32 firmware built on the server's
+firmware page, with *Encrypt and sign transmissions* ticked:
+
+- Every packet is sealed with **AES-128-GCM** under a key made for that build:
+  nobody can read it on the way, and the server accepts only packets made with
+  the key — a forged or altered one does not open.
+- A packet the server has already seen is dropped (**replay protection**), and
+  once a device seals, plain packets under its ID are refused (**no downgrade**).
+- It costs **18 bytes per packet**, about a fifth more traffic for three
+  sensors on NB-IoT. Details in [Version 3: sealed](#version-3-sealed).
+- The device becomes the **account's** that built it: only its owner can build
+  for that ID again. Rebuilding it without encryption is how it goes back to
+  plain.
+
+**Accounts with passkeys** — WebAuthn through Spring Security, so a fingerprint,
+a face or a device PIN, and no passwords or email addresses at all:
+
+- An account **owns** its encrypted devices and decides who sees them:
+  *Open* (the ID is enough), *Light* (the account and those it shares with) or
+  *Strong* (the same, and only after signing in with a passkey).
+- Devices are **shared** by username or by an invitation code, and **handed
+  over** with a code that lasts a day.
+- Anything that gives a device or the account away asks for the **passkey
+  again** at that moment, so a laptop left open is not enough to share
+  somebody's sauna.
+- The account's browsers **share one device list**, and an administrator named
+  in the server's configuration can release a device whose owner lost every
+  passkey. More in [Accounts, passkeys and access levels](#accounts-passkeys-and-access-levels).
+
+**What it does not do**, said out loud:
+
+- **The server is trusted.** It makes the keys, keeps them in its database and
+  checks every packet with them; whoever runs the server can read everything.
+  That is what lets the owner rebuild from any browser without carrying a key
+  around.
+- **The key is in the firmware image** and so in the device's flash. Somebody
+  holding the board can dig it out; the next rebuild replaces it. A previous
+  owner still has the old image after a handover until the new owner rebuilds.
+- **Arduino IDE builds, `pico-sleeper`, `pi-reader` and LoRa** stay plain.
+- **One-time codes are not rate limited.** They are 8–10 characters from a
+  32-letter alphabet (40–50 bits) and short-lived, which is what stands in for it.
+
+The reasoning, the alternatives weighed (HMAC, DTLS, signatures) and the costs
+are in [packet-encryption.md](packet-encryption.md) and
+[user-authentication.md](user-authentication.md).
 
 ## Quick start (Pico 2 W)
 
@@ -2027,10 +2093,12 @@ server under that token, so several people can share one server while each sees
 their own devices.
 
 **This is not access control and does not try to be.** The token is readable in
-the browser, and a device's measurements are visible to anyone who knows the
-device identifier — `DashboardView` does not check whether the device belongs to
-the caller's list. The device list is a convenience. Clearing browser data resets
-the list; that is an acceptable price for not needing a login.
+the browser, and an Open device's measurements are visible to anyone who knows
+the device identifier — the list is a convenience. Clearing browser data resets
+it; that is an acceptable price for not needing a login. Access control is the
+optional accounts' job: an encrypted device at the *Light* or *Strong* level is
+shown only to the accounts it admits, see
+[Accounts, passkeys and access levels](#accounts-passkeys-and-access-levels).
 
 localStorage rather than sessionStorage, so the list survives closing a tab.
 
@@ -2377,9 +2445,9 @@ others share. See [user-authentication.md](user-authentication.md).
   of the accounts you share it with) and *Strong* (as Light, and only after
   signing in with a passkey; its notifications say nothing about which device).
 - **Sharing** is by username — on the recipient's device list at once, to hide
-  or leave if they don't want it — or by an invitation code. An invitation or
-  handover code goes into the same field on the front page as a device ID. **Handing a device over** is a code that is
-  good for a day.
+  or leave if they don't want it — or by an invitation code. **Handing a device
+  over** is a code that is good for a day. Both codes go into the same field on
+  the front page as a device ID.
 - **An account has one device list, on every browser it is signed in on.** A
   device added or hidden on the phone is added or hidden on the laptop too, and
   a browser joining the account gets the whole list. A share, an invitation or
@@ -3091,7 +3159,7 @@ The source is at <https://github.com/mstahv/screwcloud>.
 - [ ] Verify the SIM7028 AT sequence against real hardware
 - [ ] Recovery from network outages, possibly with buffering
 - [ ] Pruning old measurement rows once the database starts growing
-- [ ] Packet authentication (HMAC), if the data gets a use beyond display
+- [x] Packet authentication — done as encryption, see [Security, in short](#security-in-short)
 - [ ] Calibrating the sensors against each other. The DHT22 and the RuuviTag
       differ by about 0.7 °C, which is within both tolerances — a reference would
       need either a RuuviTag Pro or a TMP117 breakout on I2C0 (GP4/GP5)
