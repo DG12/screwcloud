@@ -2375,6 +2375,10 @@ others share. See [user-authentication.md](user-authentication.md).
 - **Sharing** is by an invitation code or by username — an offer that waits until
   the recipient accepts it signed in. **Handing a device over** is a code that is
   good for a day.
+- **The account's devices come to its lists by themselves.** A share accepted,
+  an invitation or handover redeemed, a device built or claimed: it appears on
+  the device list of every browser of the account, and a browser that joins the
+  account later gets them all. Nobody needs to be told the ID as well.
 - **The passkey again before giving anything away.** Sharing, an invitation, a
   handover, a change of access level, rebuilding an owned device, a code for
   another browser, removing a passkey, accepting a share and releasing a device

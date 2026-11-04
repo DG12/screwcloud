@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -43,20 +44,23 @@ public class Accounts {
     private final PasskeyRepository passkeys;
     private final AccountClientRepository clients;
     private final OneTimeCodes codes;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     @Autowired
     Accounts(UserAccountRepository accounts, PasskeyRepository passkeys,
-             AccountClientRepository clients, OneTimeCodes codes) {
-        this(accounts, passkeys, clients, codes, Clock.systemUTC());
+             AccountClientRepository clients, OneTimeCodes codes, ApplicationEventPublisher events) {
+        this(accounts, passkeys, clients, codes, events, Clock.systemUTC());
     }
 
     Accounts(UserAccountRepository accounts, PasskeyRepository passkeys,
-             AccountClientRepository clients, OneTimeCodes codes, Clock clock) {
+             AccountClientRepository clients, OneTimeCodes codes, ApplicationEventPublisher events,
+             Clock clock) {
         this.accounts = accounts;
         this.passkeys = passkeys;
         this.clients = clients;
         this.codes = codes;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -156,7 +160,9 @@ public class Accounts {
 
     /**
      * Makes a browser the account's. A browser belongs to one account at most,
-     * so one that belonged to another is moved.
+     * so one that belonged to another is moved. A browser new to the account is
+     * announced with {@link BrowserLinked}, which is how the account's devices
+     * get onto its list.
      */
     @Transactional
     public void link(Long accountId, String clientId) {
@@ -168,9 +174,13 @@ public class Accounts {
                 existing -> {
                     if (!existing.getAccountId().equals(accountId)) {
                         existing.moveTo(accountId, now);
+                        events.publishEvent(new BrowserLinked(accountId, clientId));
                     }
                 },
-                () -> clients.save(new AccountClient(accountId, clientId, now)));
+                () -> {
+                    clients.save(new AccountClient(accountId, clientId, now));
+                    events.publishEvent(new BrowserLinked(accountId, clientId));
+                });
     }
 
     /** Lets a browser go, from the account page. */

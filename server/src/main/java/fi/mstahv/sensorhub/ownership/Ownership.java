@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import fi.mstahv.sensorhub.account.Accounts;
+import fi.mstahv.sensorhub.account.BrowserLinked;
 import fi.mstahv.sensorhub.account.OneTimeCode;
 import fi.mstahv.sensorhub.account.OneTimeCodes;
 import fi.mstahv.sensorhub.keys.DeviceKeys;
@@ -133,6 +135,7 @@ public class Ownership {
             return;
         }
         owners.save(new DeviceOwner(normalised, accountId, clock.instant()));
+        showOnBrowsersOf(accountId, normalised);
     }
 
     /** The account's devices, by identifier. */
@@ -171,6 +174,7 @@ public class Ownership {
             return false;
         }
         owners.save(new DeviceOwner(normalised, accountId, clock.instant()));
+        showOnBrowsersOf(accountId, normalised);
         return true;
     }
 
@@ -286,8 +290,10 @@ public class Ownership {
 
     @Transactional
     public void acceptOffer(Long accountId, String deviceId) {
-        grants.findByDeviceIdAndAccountId(normalise(deviceId), accountId)
-                .ifPresent(grant -> grant.accept(clock.instant()));
+        grants.findByDeviceIdAndAccountId(normalise(deviceId), accountId).ifPresent(grant -> {
+            grant.accept(clock.instant());
+            showOnBrowsersOf(accountId, grant.getDeviceId());
+        });
     }
 
     /** Declining an offer, or leaving a share, is the recipient's right as much as withdrawing it is the owner's. */
@@ -326,6 +332,7 @@ public class Ownership {
                         .orElseGet(() -> grants.save(new DeviceGrant(deviceId, accountId, clock.instant())));
                 grant.accept(clock.instant());
             }
+            showOnBrowsersOf(accountId, deviceId);
             return Optional.of(new Redeemed(deviceId, false));
         }
         Optional<OneTimeCode> handover = codes.redeem(OneTimeCode.Purpose.HANDOVER, code);
@@ -343,6 +350,34 @@ public class Ownership {
 
     /** What a redeemed code was for. */
     public record Redeemed(String deviceId, boolean nowOwner) {
+    }
+
+    // ------------------------------------------------------------------------
+    // The account's devices on its browsers' lists
+
+    /**
+     * Puts a device the account has just gained — accepted, redeemed, handed
+     * over, built or claimed — on the device list of every browser the account
+     * has, so nobody has to be told its identifier as well as given access.
+     * A browser that already lists it is left as it is.
+     */
+    private void showOnBrowsersOf(Long accountId, String deviceId) {
+        accounts.browsersOf(accountId).forEach(browser ->
+                clientDevices.add(browser.getClientId(), deviceId));
+    }
+
+    /**
+     * A browser new to an account gets the account's devices — owned and
+     * shared — on its list. Only when it joins: a device later removed from the
+     * list stays removed when the same browser signs in again.
+     */
+    @EventListener
+    @Transactional
+    public void browserLinked(BrowserLinked linked) {
+        ownedBy(linked.accountId()).forEach(owned ->
+                clientDevices.add(linked.clientId(), owned.getDeviceId()));
+        sharedWith(linked.accountId()).forEach(share ->
+                clientDevices.add(linked.clientId(), share.getDeviceId()));
     }
 
     // ------------------------------------------------------------------------
@@ -382,6 +417,7 @@ public class Ownership {
         codes.withdraw(OneTimeCode.Purpose.HANDOVER, deviceId);
         grants.flush();
         removeFromBrowsersNotAdmittedIfRestricted(deviceId);
+        showOnBrowsersOf(newOwner, deviceId);
         log.info("Device {} handed over from account {} to account {}", deviceId, previous, newOwner);
     }
 

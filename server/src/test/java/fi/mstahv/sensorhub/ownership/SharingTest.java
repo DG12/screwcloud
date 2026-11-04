@@ -170,7 +170,8 @@ class SharingTest {
         ownership.withdraw(owner, DEVICE, friend);
 
         assertFalse(ownership.admittedAccounts(DEVICE).contains(friend));
-        assertTrue(clientDevices.clientsWith(DEVICE).isEmpty());
+        // Off the friend's browser; the owner's own browser keeps it.
+        assertEquals(List.of("owner-browser"), clientDevices.clientsWith(DEVICE));
     }
 
     @Test
@@ -217,5 +218,66 @@ class SharingTest {
         assertEquals(AccessLevel.OPEN, ownership.levelOf(DEVICE));
         assertFalse(keys.isEncrypted(DEVICE));
         assertTrue(ownership.mayBuild(DEVICE, stranger), "free for whoever builds next");
+    }
+
+    // ------------------------------------------------------------------------
+    // Onto the lists, without anybody having to say the identifier
+
+    @Test
+    void anAcceptedOfferAppearsOnEveryBrowserOfTheAccount() {
+        accounts.link(friend, "friends-phone");
+        ownership.offer(owner, DEVICE, "friend");
+        assertFalse(clientDevices.devicesFor("friend-browser").contains(DEVICE), "not while only offered");
+
+        ownership.acceptOffer(friend, DEVICE);
+
+        assertEquals(List.of(DEVICE), clientDevices.devicesFor("friend-browser"));
+        assertEquals(List.of(DEVICE), clientDevices.devicesFor("friends-phone"));
+    }
+
+    @Test
+    void aRedeemedInvitationAppearsOnTheList() {
+        String code = ownership.invite(owner, DEVICE);
+
+        ownership.redeem(friend, code);
+
+        assertEquals(List.of(DEVICE), clientDevices.devicesFor("friend-browser"));
+    }
+
+    @Test
+    void aHandedOverDeviceAppearsOnTheNewOwnersList() {
+        String code = ownership.startHandover(owner, DEVICE);
+
+        ownership.redeem(friend, code);
+
+        assertEquals(List.of(DEVICE), clientDevices.devicesFor("friend-browser"));
+    }
+
+    @Test
+    void aBrowserJoiningTheAccountGetsItsDevicesOwnedAndShared() {
+        ownership.take("OWN2", friend);
+        ownership.redeem(friend, ownership.invite(owner, DEVICE));
+
+        accounts.link(friend, "friends-new-laptop");
+
+        assertEquals(List.of(DEVICE, "OWN2"), clientDevices.devicesFor("friends-new-laptop"));
+    }
+
+    /** Signing in again is not joining: a device taken off the list stays off. */
+    @Test
+    void aDeviceRemovedFromTheListStaysRemovedOnTheNextSignIn() {
+        ownership.redeem(friend, ownership.invite(owner, DEVICE));
+        clientDevices.remove("friend-browser", DEVICE);
+
+        accounts.link(friend, "friend-browser");
+
+        assertTrue(clientDevices.devicesFor("friend-browser").isEmpty());
+    }
+
+    @Test
+    void somebodyElsesBrowsersGetNothing() {
+        ownership.redeem(friend, ownership.invite(owner, DEVICE));
+
+        assertTrue(clientDevices.devicesFor("stranger-browser").isEmpty());
     }
 }

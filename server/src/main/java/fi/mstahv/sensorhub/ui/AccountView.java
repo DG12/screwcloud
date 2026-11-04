@@ -314,7 +314,7 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
                 Button accept = new Button("Accept", click -> confirmation.then(
                         "Accept " + deviceSettings.displayNameFor(deviceId) + " from " + from, () -> {
                             ownership.acceptOffer(account.getId(), deviceId);
-                            Notification.show(deviceId + " is shared with you");
+                            Notification.show(deviceId + " is shared with you, and on your device list");
                             refresh();
                         }));
                 accept.addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SMALL);
@@ -358,7 +358,7 @@ public class AccountView extends NavigationView implements BeforeEnterObserver {
                             + "again with encryption to give it a key the previous owner never had.",
                             10000, Notification.Position.MIDDLE);
                 } else {
-                    Notification.show(redeemed.deviceId() + " is shared with you");
+                    Notification.show(redeemed.deviceId() + " is shared with you, and on your device list");
                 }
                 devices.refresh();
                 refresh();
