@@ -181,7 +181,7 @@
         <dependency>
             <groupId>in.virit</groupId>
             <artifactId>viritin</artifactId>
-            <version>3.8.2-SNAPSHOT</version>
+            <version>3.9.1</version>
         </dependency>
 
         <!--
