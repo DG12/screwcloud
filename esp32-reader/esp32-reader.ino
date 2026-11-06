@@ -762,6 +762,15 @@ static bool connectWiFi() {
    connectWiFi() brings it back when the next packet is ready.
 */
 static void disconnectWiFi() {
+  /*
+     A moment for the packet to actually leave. udp.endPacket() returning 1
+     means lwIP took it, not that the radio sent it: the frame still sits in
+     the WiFi driver's queue, and switching the radio off straight away can
+     drop it — "Send ok" on the console and nothing at the server. There is
+     no completion callback to wait for, so a short pause it is; it costs
+     nothing next to a five-minute cycle.
+  */
+  delay(250);
   WiFi.disconnect(true /* radio off */);
   WiFi.mode(WIFI_OFF);
 }
@@ -830,6 +839,7 @@ static void reportMeasurements() {
   }
 
   const char *failure = "";
+  size_t sentSize = packet.size();
 #ifdef ENCRYPT_PACKETS
   uint8_t sealed[SEALED_MAX_SIZE];
   size_t sealedSize = sealer.seal(packet.data(), packet.size(), sealed, sizeof(sealed));
@@ -838,6 +848,7 @@ static void reportMeasurements() {
     Serial.println("Send skipped: packets cannot be sealed");
     return;
   }
+  sentSize = sealedSize;
   bool sent = sendPacket(sealed, sealedSize, failure);
 #else
   bool sent = sendPacket(packet.data(), packet.size(), failure);
@@ -846,12 +857,13 @@ static void reportMeasurements() {
   statusLed.setStatus(linkState.status);
 
   if (sent) {
+    // The size on the wire: sealed, it is 18 bytes more than the plain packet.
     Serial.printf("Send ok: %u sensors, %u bytes, sequence %u\n",
-                  packet.sensorCount(), packet.size(), sequence);
+                  packet.sensorCount(), (unsigned)sentSize, sequence);
   } else {
     Serial.printf("Send FAILED (%s), %u in a row: %u sensors, %u bytes, sequence %u\n",
                   linkState.reason, linkState.failures,
-                  packet.sensorCount(), packet.size(), sequence);
+                  packet.sensorCount(), (unsigned)sentSize, sequence);
   }
 
   rebootIfHopeless();
