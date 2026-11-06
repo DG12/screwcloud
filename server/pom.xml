@@ -185,17 +185,16 @@
         </dependency>
 
         <!--
-            The sparkline on every sensor card. A snapshot for the moment: 1.2.0 is
-            where a series can be drawn against a scale of its own with its unit,
-            where the curve follows currentColor and marks its parts with stable
-            class names for the theme, and where a gap in the data is drawn as a
-            gap. Until it is released, build it from
+            The sparkline on every sensor card. A snapshot for the moment: 1.2.1 is
+            where a finger can scroll the page through the chart — the crosshair
+            used to swallow every touch, so a swipe that began on a sparkline
+            went nowhere. Until it is released, build it from
             https://github.com/viritin/svg-visualizations first.
         -->
         <dependency>
             <groupId>in.virit</groupId>
             <artifactId>svg-visualizations</artifactId>
-            <version>1.2.0-SNAPSHOT</version>
+            <version>1.2.1-SNAPSHOT</version>
         </dependency>
 
         <!-- Temperature gauge for the sensor cards' media slot. -->
