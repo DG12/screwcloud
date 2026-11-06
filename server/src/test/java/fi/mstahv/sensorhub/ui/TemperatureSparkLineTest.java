@@ -2,6 +2,7 @@ package fi.mstahv.sensorhub.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -11,6 +12,8 @@ import java.time.ZoneId;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+
+import com.vaadin.flow.component.popover.PopoverPosition;
 
 import fi.mstahv.sensorhub.store.HistoryPoint;
 import fi.mstahv.sensorhub.ui.TemperatureSparkLine.AxisLabels;
@@ -100,6 +103,28 @@ class TemperatureSparkLineTest {
 
         assertTrue(svg.contains(expected.start()), svg);
         assertTrue(svg.contains(expected.end()), svg);
+    }
+
+    /*
+       Pointing at the curve opens a bubble above it, on the curve itself, with
+       the reading in it — not a notification at the foot of the page, where a
+       phone user had to look away from what they had just tapped.
+    */
+    @Test
+    void pointingOpensTheReadingAboveTheCurve() {
+        sparkLine.setHistory(List.of(point(at(10, 0), 18.0), point(at(12, 0), 21.5)));
+        TemperatureSparkLine.Readout readout = sparkLine.readout();
+        assertFalse(readout.isOpened());
+
+        sparkLine.pointedAt(1.0);
+
+        assertTrue(readout.isOpened());
+        assertSame(sparkLine, readout.getTarget());
+        assertEquals(PopoverPosition.TOP, readout.getPosition());
+        assertTrue(readout.text().contains("21.5 °C"), readout.text());
+
+        sparkLine.pointedAt(0.0);
+        assertTrue(readout.text().contains("18.0 °C"), "the same bubble, its text replaced");
     }
 
     /*

@@ -9,7 +9,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
-import com.vaadin.flow.component.notification.Notification;
+import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.component.popover.Popover;
+import com.vaadin.flow.component.popover.PopoverPosition;
+import com.vaadin.flow.component.popover.PopoverVariant;
+import com.vaadin.flow.dom.Style;
 
 import org.vaadin.svgvis.SvgSparkLine;
 
@@ -41,8 +45,10 @@ import fi.mstahv.sensorhub.store.HistoryPoint;
  *
  * <p>Pointing at the curve reads it: the component's crosshair reports where
  * along the axis the pointer is, and the nearest reading — its time and every
- * value it holds — is shown in a notification at the foot of the page. One at a
- * time, replaced as the pointer moves, gone a few seconds after it stops. The
+ * value it holds — is shown in a popover just above the curve, where the eye
+ * already is; a notification at the foot of the page made a phone user look
+ * away from what they had just tapped. One at a time, its text replaced as the
+ * pointer moves, gone a few seconds after it stops. The
  * crosshair reports a tap and a click at once and a hover after a short pause,
  * so on a phone this is a tap and on a desk it is a hover.
  */
@@ -59,8 +65,8 @@ class TemperatureSparkLine extends SvgSparkLine {
     /** The points on the curve, kept for the readout; the component keeps none. */
     private List<HistoryPoint> shown = List.of();
 
-    /** The readout on screen, if any, so a new one can take its place rather than stack. */
-    private Notification readout;
+    /** The one readout, reused: moving the pointer changes its text, not its existence. */
+    private final Readout readout = new Readout(this);
 
     TemperatureSparkLine() {
         super(WIDTH, HEIGHT);
@@ -143,15 +149,62 @@ class TemperatureSparkLine extends SvgSparkLine {
         addSeriesWithOwnScale(points, extra.color(), extra.unit());
     }
 
+    Readout readout() {
+        return readout;
+    }
+
     /** Where the pointer is, as a fraction of the axis; the nearest reading is shown. */
-    private void pointedAt(Double fraction) {
-        nearest(shown, fraction).ifPresent(point -> {
-            if (readout != null) {
-                readout.close();
-            }
-            readout = Notification.show(describe(point, Instant.now(), ClientTimeZone.get()),
-                    4000, Notification.Position.BOTTOM_CENTER);
-        });
+    void pointedAt(Double fraction) {
+        nearest(shown, fraction).ifPresent(point ->
+                readout.show(describe(point, Instant.now(), ClientTimeZone.get())));
+    }
+
+    /**
+     * The reading pointed at, in a small bubble above the curve with an arrow
+     * down to it.
+     *
+     * <p>Opened only from the server, never by the popover's own click, hover or
+     * focus triggers: the crosshair already decides when there is something to
+     * show, and a second opinion from the popover would open an empty bubble or
+     * close a full one. It closes itself in the browser after a few seconds —
+     * restarted by every new reading — so that the timer costs no round trip and
+     * keeps no server thread; the browser tells the server it closed, which keeps
+     * the next {@code setOpened(true)} meaningful.
+     */
+    static class Readout extends Popover {
+
+        /** Long enough to read a line with four values, short enough not to linger. */
+        static final int VISIBLE_MILLIS = 4000;
+
+        private final Span text = new Span();
+
+        Readout(TemperatureSparkLine curve) {
+            setTarget(curve);
+            setPosition(PopoverPosition.TOP);
+            addThemeVariants(PopoverVariant.ARROW);
+            setOpenOnClick(false);
+            setOpenOnHover(false);
+            setOpenOnFocus(false);
+            setRole("status");
+            text.getStyle()
+                    .setFontSize("0.875rem")
+                    .setMaxWidth("min(22rem, 80vw)")
+                    .setDisplay(Style.Display.BLOCK);
+            add(text);
+        }
+
+        void show(String reading) {
+            text.setText(reading);
+            setOpened(true);
+            getElement().executeJs("""
+                    clearTimeout(this.__readoutTimer);
+                    this.__readoutTimer = setTimeout(() => this.opened = false, $0);""",
+                    VISIBLE_MILLIS);
+        }
+
+        String text() {
+            return text.getText();
+        }
     }
 
     /**
