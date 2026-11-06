@@ -109,6 +109,38 @@ class DashboardViewTest {
         assertFalse(ui.findSpan().withTextContaining("CPU").exists());
     }
 
+    /* Whether the latest packet came sealed, and in which format, is on the same line. */
+    @Test
+    void aSealedPacketIsShownAsEncrypted(@Autowired BrowserlessUIContext ui) {
+        measurements.store(new DeviceMeasurement("LOCK", 1, Instant.now(),
+                List.of(new SensorMeasurement("DHT", 6.5, 50.0)), 3));
+
+        ui.navigate(DashboardView.class, "LOCK");
+
+        assertTrue(ui.findSpan().withTextContaining("encrypted · protocol v3").exists());
+        assertFalse(ui.findSpan().withTextContaining("not encrypted").exists());
+    }
+
+    @Test
+    void aPlainPacketIsShownAsNotEncrypted(@Autowired BrowserlessUIContext ui) {
+        measurements.store(new DeviceMeasurement("OPEN", 1, Instant.now(),
+                List.of(new SensorMeasurement("DHT", 6.5, 50.0)), 2));
+
+        ui.navigate(DashboardView.class, "OPEN");
+
+        assertTrue(ui.findSpan().withTextContaining("not encrypted · protocol v2").exists());
+    }
+
+    /* Rows from before the version was recorded do not guess. */
+    @Test
+    void anUnknownFormatSaysNothingAboutEncryption(@Autowired BrowserlessUIContext ui) {
+        store("OLDV", Instant.now(), 6.5, 21.0);
+
+        ui.navigate(DashboardView.class, "OLDV");
+
+        assertFalse(ui.findSpan().withTextContaining("protocol").exists());
+    }
+
     /*
        The top of the view is one floating row: the way back and the device's name.
        The back control is an arrow with no text, so the contract worth pinning is

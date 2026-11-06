@@ -54,7 +54,8 @@ public class MeasurementStore {
                         sensor.nox(),
                         sensor.luminosity(),
                         measurement.receivedAt(),
-                        measurement.sequence()))
+                        measurement.sequence(),
+                        measurement.protocolVersion()))
                 .toList());
     }
 
@@ -98,7 +99,8 @@ public class MeasurementStore {
                         sample.getLuminosity()))
                 .toList();
         return Optional.of(new DeviceMeasurement(
-                deviceId, samples.getFirst().getSequence(), latest, sensors));
+                deviceId, samples.getFirst().getSequence(), latest, sensors,
+                samples.getFirst().getProtocolVersion()));
     }
 
     /**

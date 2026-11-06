@@ -378,7 +378,8 @@ public class DashboardView extends NavigationView
     }
 
     /**
-     * When the packet arrived, which one it was, and how warm the board itself is.
+     * When the packet arrived, which one it was, how warm the board itself is, and
+     * whether it came encrypted.
      *
      * <p>The chip temperature is here rather than on a card of its own because it
      * is about the device, like the rest of this line — it says how hard the box is
@@ -395,6 +396,9 @@ public class DashboardView extends NavigationView
         */
         deviceStatus.add(new Span("Updated "), new RelativeTime(device.receivedAt()),
                 new Span(statusOf(device)));
+        if (device.protocolVersion() != null) {
+            deviceStatus.add(new Span(" · "), new PacketSecurity(device));
+        }
     }
 
     /**

@@ -33,6 +33,8 @@ class PacketDecoderTest {
         assertEquals("LAHT", measurement.deviceId());
         assertEquals(1234, measurement.sequence());
         assertEquals(NOW, measurement.receivedAt());
+        assertEquals(1, measurement.protocolVersion());
+        assertFalse(measurement.sealed());
         assertEquals(2, measurement.sensors().size());
 
         SensorMeasurement dht = measurement.sensors().get(0);

@@ -45,6 +45,8 @@ class PacketOpenerTest {
 
         assertEquals("AB2C", measurement.deviceId());
         assertEquals(21.5, measurement.sensors().getFirst().temperature());
+        assertEquals(3, measurement.protocolVersion());
+        assertTrue(measurement.sealed());
         assertTrue(keys.isEncrypted("AB2C"));
         assertFalse(keys.awaitsFirstSealedPacket("AB2C"));
     }

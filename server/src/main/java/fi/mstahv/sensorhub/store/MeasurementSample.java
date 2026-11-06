@@ -120,6 +120,14 @@ public class MeasurementSample {
     @Max(65535)
     private int sequence;
 
+    /*
+       The packet format this row arrived in, so the device page can say whether
+       its latest word was sealed. Null on rows from before it was recorded.
+    */
+    @Min(1)
+    @Max(255)
+    private Integer protocolVersion;
+
     /** JPA requires a default constructor. */
     protected MeasurementSample() {
     }
@@ -146,6 +154,15 @@ public class MeasurementSample {
                              Double co2, Double pm25, Double batteryVoltage,
                              Double pressure, Double voc, Double nox, Double luminosity,
                              Instant receivedAt, int sequence) {
+        this(deviceId, sensorId, temperature, humidity, co2, pm25, batteryVoltage,
+                pressure, voc, nox, luminosity, receivedAt, sequence, null);
+    }
+
+    public MeasurementSample(String deviceId, String sensorId, Double temperature, Double humidity,
+                             Double co2, Double pm25, Double batteryVoltage,
+                             Double pressure, Double voc, Double nox, Double luminosity,
+                             Instant receivedAt, int sequence, Integer protocolVersion) {
+        this.protocolVersion = protocolVersion;
         this.pressure = pressure;
         this.voc = voc;
         this.nox = nox;
@@ -215,5 +232,9 @@ public class MeasurementSample {
 
     public int getSequence() {
         return sequence;
+    }
+
+    public Integer getProtocolVersion() {
+        return protocolVersion;
     }
 }

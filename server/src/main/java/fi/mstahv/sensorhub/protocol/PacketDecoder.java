@@ -118,7 +118,7 @@ public final class PacketDecoder {
                 ? readLegacySensors(buffer, count, length)
                 : readSensors(buffer, count);
 
-        return new DeviceMeasurement(deviceId, sequence, receivedAt, List.copyOf(sensors));
+        return new DeviceMeasurement(deviceId, sequence, receivedAt, List.copyOf(sensors), version);
     }
 
     /**
@@ -140,7 +140,7 @@ public final class PacketDecoder {
                     "Sensor count " + count + " exceeds the limit " + MAX_SENSORS);
         }
         return new DeviceMeasurement(deviceId, sequence, receivedAt,
-                List.copyOf(readSensors(buffer, count)));
+                List.copyOf(readSensors(buffer, count)), SealedPacket.VERSION);
     }
 
     /**

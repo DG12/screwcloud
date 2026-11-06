@@ -10,9 +10,26 @@ import java.util.List;
  * @param sequence the device's running packet number, wraps after 65535
  * @param receivedAt arrival time on the server; the devices have no clock
  * @param sensors the sensor readings
+ * @param protocolVersion the packet format it arrived in — 1, 2, or 3 when it was
+ *        sealed — or null when not known: readings stored before the version was
+ *        recorded, and measurements made up by tests
  */
 public record DeviceMeasurement(String deviceId, int sequence, Instant receivedAt,
-                                List<SensorMeasurement> sensors) {
+                                List<SensorMeasurement> sensors, Integer protocolVersion) {
+
+    /** A measurement whose packet format is not known. */
+    public DeviceMeasurement(String deviceId, int sequence, Instant receivedAt,
+                             List<SensorMeasurement> sensors) {
+        this(deviceId, sequence, receivedAt, sensors, null);
+    }
+
+    /**
+     * Whether the packet was sealed with the device's key: encrypted, and proven
+     * to come from the device rather than from anyone who knows its identifier.
+     */
+    public boolean sealed() {
+        return protocolVersion != null && protocolVersion == SealedPacket.VERSION;
+    }
 
     /**
      * Whether this device reports nothing but its own chip temperature.
