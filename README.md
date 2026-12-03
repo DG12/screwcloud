@@ -4,7 +4,7 @@
 
 **OSS web app to monitor temperature sensors like Ruuvi Tags and other custom sensors.**
 
-A screw driven into a cloud: self-hosted temperature monitoring where the
+A ruuvi driven into a cloud: self-hosted temperature monitoring where the
 readings go to your own server rather than into somebody else's cloud.
 
 ## What you can do with it
